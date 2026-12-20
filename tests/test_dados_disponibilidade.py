@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 
 from dados import disponibilidade as disp
+from dados.fuso import rotulo_para_local
 
 D = pd.Timestamp("2022-06-10")
 CORTE = pd.Timestamp("2022-06-09 11:00")  # 11h de D-1
@@ -62,7 +63,8 @@ def test_gas_vai_ate_d_menos_1():
     assert s["origin_date"].max() == pd.Timestamp("2022-06-08")
 
 
-def test_historico_vai_ate_as_10h_de_d_menos_1_inclusive():
+def test_historico_vai_ate_as_10h_de_d_menos_1_inclusive_no_verao():
+    # verão: hora local = rótulo
     s = disp.disponivel_para(D, _bases())["historico"]
     assert s["datetime"].max() == pd.Timestamp("2022-06-09 10:00")
     assert pd.Timestamp("2022-06-09 11:00") not in set(s["datetime"])
@@ -138,3 +140,75 @@ def test_selecao_da_previsao_em_dias_de_troca_de_horario():
     antiga = rodada("2022-10-28 02:00", ["2022-10-30 02:00"])
     s = disp.disponivel_para("2022-10-30", {"previsao": pd.concat([outono, antiga])})["previsao"]
     assert len(s) == 4 and (s["origin_datetime"] == pd.Timestamp("2022-10-29 02:00")).all()
+
+
+# ---- histórico: a disponibilidade é definida pelo rótulo bruto (data_block_id), não pela hora local ----
+
+def _historico_com_rotulo(inicio, fim):
+    rotulos = pd.date_range(inicio, fim, freq="h")
+    h = pd.DataFrame({"datetime_rotulo": rotulos, "temperature": 1.0})
+    h["datetime"] = rotulo_para_local(h["datetime_rotulo"])
+    return h
+
+
+def _historico_vaza(dia, saida):
+    """True se a saída tem alguma linha cujo rótulo é posterior a D-1 10h (ainda não publicada às 11h de D-1)."""
+    return bool((saida["datetime_rotulo"] > pd.Timestamp(dia).normalize() - pd.Timedelta(hours=14)).any())
+
+
+def _historico_perde(dia, h, saida):
+    """True se faltam linhas cujo rótulo é de D-1 10h ou antes."""
+    return len(saida) != int((h["datetime_rotulo"] <= pd.Timestamp(dia).normalize() - pd.Timedelta(hours=14)).sum())
+
+
+# inverno, verão, e os dias em volta das duas trocas de horário
+DIAS_HISTORICO = ["2022-01-15", "2022-06-10", "2022-03-27", "2022-03-28", "2022-10-30", "2022-10-31", "2022-11-15"]
+
+
+@pytest.mark.parametrize("dia", DIAS_HISTORICO)
+def test_historico_corta_pelo_rotulo_e_nao_pela_hora_local(dia):
+    h = _historico_com_rotulo("2022-01-01", "2022-12-01")
+    saida = disp.disponivel_para(dia, {"historico": h})["historico"]
+    assert not _historico_vaza(dia, saida) and not _historico_perde(dia, h, saida)
+    assert saida["datetime_rotulo"].max() == pd.Timestamp(dia) - pd.Timedelta(hours=14)  # D-1 10:00
+
+
+def test_no_inverno_o_ultimo_horario_local_e_9h_de_d_menos_1():
+    h = _historico_com_rotulo("2022-01-01", "2022-02-01")
+    saida = disp.disponivel_para("2022-01-15", {"historico": h})["historico"]
+    assert saida["datetime"].max() == pd.Timestamp("2022-01-14 09:00")
+    assert saida["datetime_rotulo"].max() == pd.Timestamp("2022-01-14 10:00")
+    assert disp.ultima_hora_historico(pd.Timestamp("2022-01-15")) == pd.Timestamp("2022-01-14 09:00")
+    assert disp.ultima_hora_historico(pd.Timestamp("2022-06-15")) == pd.Timestamp("2022-06-14 10:00")
+
+
+def test_os_testes_detectam_o_vazamento_de_uma_hora_no_inverno():
+    """Reprodutível: uma versão que corta a hora local em D-1 10h (o erro do primeiro PR) é reprovada pelo mesmo critério."""
+    def vazando(dia, bases):
+        h = bases["historico"]
+        return {"historico": h[h["datetime"] <= pd.Timestamp(dia) - pd.Timedelta(hours=14)]}
+
+    h = _historico_com_rotulo("2022-01-01", "2022-02-01")
+    errada = vazando("2022-01-15", {"historico": h})["historico"]
+    assert _historico_vaza("2022-01-15", errada)  # o critério pega o erro
+    certa = disp.disponivel_para("2022-01-15", {"historico": h})["historico"]
+    assert not _historico_vaza("2022-01-15", certa)
+    # no verão as duas coincidem, que é o motivo de o teste de junho não ter pego o problema
+    verao = vazando("2022-06-15", {"historico": _historico_com_rotulo("2022-06-01", "2022-07-01")})["historico"]
+    assert not _historico_vaza("2022-06-15", verao)
+
+
+def test_os_testes_detectam_preco_de_d_entrando():
+    b = _bases()
+    certa = disp.disponivel_para(D, b)["precos"]
+    errada = b["precos"][b["precos"]["forecast_date"] < D + pd.Timedelta(days=1)]
+    assert certa["forecast_date"].max() < D <= errada["forecast_date"].max()
+
+
+def test_trocar_o_futuro_do_historico_por_lixo_no_inverno_nao_muda_a_saida():
+    h = _historico_com_rotulo("2022-01-01", "2022-02-01")
+    limpo = disp.disponivel_para("2022-01-15", {"historico": h})["historico"]
+    lixo = h.copy()
+    lixo.loc[lixo["datetime_rotulo"] > pd.Timestamp("2022-01-14 10:00"), "temperature"] = 1e9
+    estragado = disp.disponivel_para("2022-01-15", {"historico": lixo})["historico"]
+    pd.testing.assert_frame_equal(limpo.reset_index(drop=True), estragado.reset_index(drop=True))

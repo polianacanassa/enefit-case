@@ -8,18 +8,22 @@ Definição (a mesma fixada antes do teste da H04, `hipoteses/resultados/H04-nev
   A temperatura máxima de D-1 usa só as horas até 10h. Se o último degelo foi em D-1, a neve observada é zero.
   "Com neve" = acumulada ≥ 1,0 cm (limiar fixado na H04; sensibilidades 0,2 e 3,0 cm).
 
-Relógio dos dados: só entram histórico até D-1 10h e a rodada de D-1 da previsão, a mesma regra de
-`disponibilidade.disponivel_para`.
+Relógio dos dados: só entram o histórico com rótulo até D-1 10h (`data_block_id` de D) e a rodada de D-1 da previsão,
+a mesma regra de `disponibilidade.disponivel_para`.
 
-Diferença em relação ao script da H04: lá os dias com menos de 24 horas previstas (troca de horário) ficavam sem
-neve prevista; aqui soma-se o que existe e `horas_previsao` informa quantas horas entraram.
+Diferenças em relação ao script da H04:
+- O corte do observado é o rótulo de D-1 10h, que é 09h LOCAL no horário padrão (o script da H04 usava 10h locais, o
+  que deixava entrar a hora de rótulo 11h, ainda não disponível). No verão não muda.
+- Dias com menos ou mais de 24 horas previstas (troca de horário) somam o que existe (lá ficavam sem neve prevista);
+  `horas_previsao` informa quantas horas entraram (23 na primavera, 25 no outono).
+- Na hora local repetida do outono, a neve observada soma as duas ocorrências e a temperatura usa o máximo.
 """
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
-from .disponibilidade import UM_DIA, previsao_da_vespera
+from .disponibilidade import UM_DIA, previsao_da_vespera, ultima_hora_historico
 
 LIMIAR_CM = 1.0
 DIAS_DEGELO = 7
@@ -40,22 +44,23 @@ def neve_prevista_por_dia(previsao_condado: pd.DataFrame) -> pd.DataFrame:
 def neve_acumulada(historico_condado: pd.DataFrame, previsao_condado: pd.DataFrame) -> pd.DataFrame:
     """Tabela county, dia, neve_obs_cm, neve_prev_cm, horas_previsao, neve_acumulada_cm, com_neve.
 
-    `historico_condado` precisa de county, datetime (hora local), temperature e snowfall; `previsao_condado`,
+    `historico_condado` precisa de county, datetime (hora local, pode repetir no outono), temperature e snowfall; `previsao_condado`,
     de county, origin_datetime, forecast_datetime e snowfall.
     """
     prev = neve_prevista_por_dia(previsao_condado)
     dias = pd.date_range(historico_condado["datetime"].min().normalize() + UM_DIA,
                          prev["dia"].max(), freq="D")
+    ultima_hora = {D: ultima_hora_historico(D) for D in dias}
     linhas = []
     for c, g in historico_condado.groupby("county"):
-        g = g.set_index("datetime").sort_index()
+        g = g.groupby("datetime").agg(temperature=("temperature", "max"), snowfall=("snowfall", "sum"))
         idx = pd.date_range(g.index.min().normalize(), dias[-1] + pd.Timedelta(hours=23), freq="h")
         g = g.reindex(idx)
         neve = g["snowfall"].fillna(0.0).to_numpy()
         temp = g["temperature"].to_numpy()
         for D in dias:
             i_d = int((D - idx[0]) / pd.Timedelta(hours=1))
-            ate = i_d - 24 + 10  # D-1 às 10h, inclusive
+            ate = int((ultima_hora[D] - idx[0]) / pd.Timedelta(hours=1))  # rótulo de D-1 10h, inclusive
             degelo = None
             for k in range(1, DIAS_DEGELO + 1):
                 ini = i_d - 24 * k
