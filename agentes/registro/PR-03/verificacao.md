@@ -1,64 +1,62 @@
-# Verificação — PR-03
-
-Rodada: revisão 1 (diff `origin/main...claude/amazing-mendel-r5030k`, HEAD `e8e12f6`). Verificação feita do zero,
-sobre o diff inteiro; a verificação da rodada anterior (commit `d93fddd`) não foi usada como ponto de partida.
+# Verificação — PR-03 (revisão 2)
 
 Veredito: APROVADO COM RESSALVAS
 
+Base: `git diff origin/main...claude/amazing-mendel-r5030k` (HEAD `0e68170`, `origin/main` `8470653`, após `git fetch`).
+Verificação independente: não usei a verificação anterior nem a descrição do PR.
+
 ## Achados
-| # | Severidade (crítica/alta/média/baixa) | Checklist | Arquivo:linha | Descrição | Evidência |
+
+Severidade: nenhum achado crítico, alto ou médio. Seis achados baixos.
+
+| # | Severidade | Checklist | Arquivo:linha | Descrição | Evidência |
 |---|---|---|---|---|---|
-| 1 | baixa | A — Cálculos / contrato do formato | src/validacao/formato.py:64 | A checagem de ordem usa `DataFrame.equals`, que também compara o índice. Um subconjunto já ordenado com índice que não começa em 0 (por exemplo, o arquivo filtrado por janela ou por segmento no PR-04 ou no painel) é rejeitado com a mensagem "linhas fora de ordem", que é falsa. O erro é visível, não silencioso, mas `validar_formato` é apresentado como a definição executável do formato para os consumidores. | `s = saida_valida(); validar_formato(s.iloc[5:])` levanta `ValueError: linhas fora de ordem ...`; `validar_formato(s.iloc[5:].reset_index(drop=True))` passa. |
-| 2 | baixa | A — Cálculos (coerência de critério) | src/validacao/executar.py:42-44 | A escolha do lag usa o MAE nas linhas que as duas linhas de base cobrem (linhas 31-38), mas `janelas_vencidas`, apresentado como medida de robustez da escolha (docstring, linha 27; resultados/FORMATO.md:44-45), compara o MAE por janela de cada lag na sua própria cobertura (`metricas[lag]["por_janela"]`). As duas medidas têm bases diferentes. Hoje não muda nada. | Recalculei por janela nas linhas comuns: lag 168 h vence 7 de 7 (J1 75,46 contra 101,35 ... J7 105,82 contra 125,46), igual ao `janelas_vencidas` registrado. Com coberturas mais desiguais (PR-04), as duas medidas podem divergir. |
-| 3 | baixa | A — Tratamentos / afirmações | src/validacao/leitura.py:3, 21-29, 37 | A docstring diz que são descartadas "528 linhas", mas o código aceita e descarta qualquer quantidade de nulos nas 03h do último domingo de março ou de outubro. Não verifica nem registra a contagem. O padrão (hora e dia) está protegido por teste; a contagem, não. | Nos dados reais são exatamente 528 (126 em 2021-10-31, 134 em 2022-03-27, 136 em 2022-10-30, 132 em 2023-03-26, conferido com script próprio), o que bate com a decisão 3. Um `train.csv` diferente, com mais nulos nessas horas, seria descartado sem aviso. |
-| 4 | baixa | A — Afirmações / rastreabilidade | agentes/registro/PR-03/tarefa.md:3-5, 15 | A tarefa salva não é a transcrição literal do pedido: a citação de F21 foi trocada de `hipoteses/decisoes.md` para `hipoteses/conciliacao.md` e a seção "Hipóteses relacionadas" foi acrescentada. A mudança está declarada numa nota e o texto original pode ser recuperado por ela, mas o registro da tarefa passou a conter edição de quem implementou. | A nota da linha 3 diz isso. A correção está certa: F21 está em `hipoteses/conciliacao.md:41` e `:118`, não em `decisoes.md`. |
-| 5 | baixa | A — Vazamento na validação (já declarado) | src/validacao/executar.py:24-29; resultados/FORMATO.md:43-45 | Escolha do lag e avaliação usam as mesmas 7 janelas. Com dois candidatos e vitória em 7 de 7 janelas, o otimismo é desprezível. A limitação está declarada no código e no FORMATO.md, com a indicação de que o PR-04 deve separar escolha e avaliação. Fica registrada para que o PR-04 não reaproveite o padrão. | Docstring de `rodar` e FORMATO.md:45. |
+| 1 | baixa | A — Vazamento na validação | `src/validacao/executar.py:39`, `:44-47` | O lag escolhido (168 h contra 48 h) sai das mesmas janelas em que é avaliado. O PR declara isso (docstring `executar.py:25-28`, `resultados/FORMATO.md:45`). Na prática não pesa: são dois candidatos e o lag de 168 h ganha nas 7 janelas. | Reproduzi `janelas_vencidas = {168: 7, 48: 0}` e o MAE nas linhas comuns: 69,99 kWh contra 90,56 kWh. |
+| 2 | baixa | A — Junções | `src/validacao/baseline.py:23-32` | `prever_lag` não checa chave duplicada em `alvo`. Só `ler_alvo` faz essa checagem (`leitura.py:38`), e o próprio PR diz que o PR-04 vai trocar essa leitura (`leitura.py:1`). Uma fonte com duplicatas passa a gerar previsões duplicadas, e `calcular_metricas`/`rodar` as contam sem aviso. `validar_formato` só barra isso ao gravar o parquet. | Script `/tmp/claude-0/s/447551212593/scratchpad/scripts/edge.py`: entrada com 5 linhas repetidas → 5 previsões duplicadas, sem erro. |
+| 3 | baixa | A — Cálculos e robustez | `src/validacao/janelas.py:39-45`; `src/validacao/executar.py:45` | `janelas_crescentes` não confere se `fim_dados` vem depois do último corte. A janela vazia que resulta disso derruba `rodar` com um `KeyError` sem explicação, em vez de uma mensagem clara. | `janelas_crescentes(["2022-01-20"], "2022-01-10")` → `rodar` levanta `KeyError 'J1'` (mesmo script). |
+| 4 | baixa | A — Afirmações / Tratamentos | `src/validacao/metricas.py:23`; `resultados/FORMATO.md:40-41` | O código cita "H15" como base para manter a hora de 4.000 €/MWh e reportar o custo com e sem ela. Em `hipoteses/resultados/H15-picos-de-preco-reais.md:32` isso consta como "Implicação proposta". `hipoteses/decisoes.md:101` só registra que a H15 foi testada, sem decisão de portão sobre o tratamento. Há rastro até o resultado, mas não até uma decisão. | Ver os trechos citados. Conferi o dado: o único preço ≥ 4.000 cai em 2022-08-17 18:00 local (com +1 h). |
+| 5 | baixa | A — Afirmações | `resultados/FORMATO.md:37-39` | A frase "O efeito no total é de 0,009%" é ambígua. 0,009% é o peso das horas de preço negativo no custo líquido. A diferença entre o custo líquido e a soma com preço em módulo é o dobro, 0,018%. O número não está errado, mas a frase não diz qual dos dois é. | Recalculei: soma de `erro_eur` com preço < 0 = −1.359,40 €; total = 15.202.621,01 € → 0,0089%. Total com \|preço\| menos total líquido = 0,0179%. |
+| 6 | baixa | A — Tratamentos (cobertura de teste) | `src/validacao/leitura.py:25-27`; `tests/validacao/test_validacao.py:178-188`, `:248-261` | O ramo que aceita nulos de outubro em `verificar_nulos_da_troca` não tem teste sintético. Os testes cobrem só março e os casos de rejeição. Nos dados reais o ramo funciona (aceita os nulos de 2021-10-31 e 2022-10-30), mas uma regressão nele não seria detectada sem `data/`. | Leitura dos testes; o `executar` roda nos dados reais sem erro. |
 
-Não há achado crítico, alto nem médio.
+## O que verifiquei e está correto
 
-## Verificações feitas e evidência
+- **Relógio D-2:** `prever_lag` recusa lag < 48 h (`baseline.py:21-22`). `data_alvo_usada` vem da linha-fonte antes do deslocamento (`baseline.py:24`), e `verificar_relogio` compara com D-2 em toda execução (`baseline.py:34`). O teste de intrusão (`test_validacao.py:68-80`) estraga todo o alvo a partir de D-1, e a previsão de D não muda. Nenhum preço, clima ou `client` entra na previsão: o preço só entra depois, em `adicionar_erros`.
+- **Janelas:** 7 janelas bimestrais, de 2022-04-01 a 2023-05-31, sem sobreposição. Os meses 4 a 9 estão cobertos (F21, `hipoteses/conciliacao.md:118`) e há teste para isso (`test_validacao.py:52-53`).
+- **Reprodução nos dados reais:** `PYTHONPATH=src python -m validacao.executar --saida <scratchpad>` gerou um `baseline_metricas.json` idêntico byte a byte ao versionado (`cmp`).
+- **Auditoria independente do parquet gerado** (`/tmp/claude-0/s/447551212593/scratchpad/scripts/audit.py`, busca por índice e não por merge):
+  - previsões de 168 h: 0 divergências em 1.362.340 linhas;
+  - `real_kwh`: 0 divergências;
+  - preço (+1 h sobre `forecast_date`, H27): 0 divergências;
+  - 2.990 linhas sem preço, todas de 2023-05-31.
+  - As contagens do `FORMATO.md` (1.367.540 / 1.362.340 / 5.200 / 1.365.544 / 2.990; 29 horas negativas, mínimo −10,06; fim dos preços em 2023-05-30 23:00) conferem.
+- **Nulos (H02):** são 528, todos às 03h dos 4 dias de troca (126/134/136/132), como diz a decisão 3 de `decisoes.md`. O `train.csv` não tem chave duplicada.
+- **Cálculos (H14):** `erro_eur = |erro_kwh| × €/MWh ÷ 1000` (`metricas.py:19`) está certo e é conferido de novo em `validar_formato` (`formato.py:58-61`). A junção de preço é só por `datetime`, porque o preço é nacional, e preço duplicado gera erro (`metricas.py:15-16`). O MAE ponderado por segmento bate com o geral (teste em `test_validacao.py:132-134`).
+- **Formato (item 5):** as colunas, os tipos, as faixas, a chave única, a ordem e a ida e volta pelo parquet são testados (`test_validacao.py:143-175`, `:214-223`).
+- **Requisito 6:** só entrou `pyarrow>=15`, que o PR usa para gravar o parquet.
+- **pytest:** 209 passaram e 3 são xfail. Os xfail são do PR-01 (`tests/funcionais/test_pr01_funcional.py`, formato de `.env`), não deste PR. `tests/validacao`: 35 passaram.
 
-- **pytest:** `python -m pytest -q` deu 208 passed e 3 xfailed. Os 3 xfail são de `tests/funcionais/test_pr01_funcional.py` (PR-01), não deste PR. `tests/validacao` deu 34 passed, também com `-W error::FutureWarning`.
-- **Reprodutibilidade:** `PYTHONPATH=src python -m validacao.executar --dados data/extraido --saida <scratchpad>` gera um `baseline_metricas.json` **byte a byte idêntico** ao versionado: lag 168 h com n=1.362.340 e MAE 69,969 kWh; lag 48 h com n=1.365.544 e MAE 90,342 kWh; escolhido o de 168 h.
-- **Auditoria independente da saída real (script próprio, `python -I`):**
-  - `previsto_kwh` recalculado por busca indexada em `train.csv` (chave + datetime − 168 h): diferença total de 0,0 e nenhuma fonte ausente. `real_kwh` também com diferença de 0,0.
-  - Preço recalculado por `forecast_date + 1 h` (H27): diferença máxima de 0,0. `erro_eur` segue \|erro_kwh\| × preço ÷ 1000 (H14), também conferido por `validar_formato`.
-  - Relógio: com lag ≥ 48 h no relógio de parede, a fonte é sempre de data ≤ D-2. `verificar_relogio` rodou sobre as 1,36 milhão de linhas sem falha. Os testes de intrusão (alvo de D-1 em diante trocado por 1e9) e de auditoria da linha-fonte pelo valor provam a regra com dados sintéticos.
-  - Números do FORMATO.md conferidos: 1.367.540 alvos nas janelas; 5.200 sem previsão com 168 h, 402 deles porque a hora-fonte é uma das 03h de troca de horário descartadas; preços até 2023-05-30 23:00 CET; 2.990 linhas sem preço, todas em 2023-05-31; 29 horas negativas, com mínimo de −10,06; efeito líquido de 0,0089% no total; a hora de 4.000 € em 2022-08-17 às 18h local.
-  - Junções: `train.csv` sem chave duplicada depois do descarte; `adicionar_erros` recusa preço com datetime duplicado (não disparou); merge `inner` pela chave completa + datetime, sem multiplicar linhas (n de saída ≤ n de alvo nas janelas, com a diferença explicada pela cobertura).
-  - Janelas: 7 cortes bimestrais, de 2022-04-01 a 2023-05-31, contíguos e sem sobreposição. Cobrem abr–set de 2022 e abr–mai de 2023 (F21), e há teste.
-- **bandit** (`src/validacao`): nenhum achado. Em `tests/validacao` há só B101 (uso de `assert`), esperado em pytest.
-- **pip-audit** (`requirements.txt`): "No known vulnerabilities found". A única dependência nova é `pyarrow>=15` (PyPI, Apache), usada para gravar o parquet. O piso fica acima da faixa do CVE-2023-47248 (≤ 14.0.0).
-- **Segredos:** busca por token/password/secret/api_key/postgres/neon/KAGGLE_/npg_ no diff e no `git log -p` do branch não achou nada. Nenhum arquivo `data/`, `.parquet` ou `.env` versionado no branch.
+## Checklist B — Segurança
 
-## Cobertura do checklist
-
-| Item | Situação | Nota |
-|---|---|---|
-| A — Vazamento temporal | verificado, ok | `LAG_MINIMO_HORAS = 48` com `ValueError` abaixo disso; `data_alvo_usada` vem da linha-fonte; teste de intrusão e auditoria pelo valor; nenhum atributo (não há modelo). O preço de D entra só em `adicionar_erros`/métricas. |
-| A — Vazamento na validação | verificado, ressalva | Não há ajuste nem normalização. Escolha e avaliação nas mesmas janelas, declarado (achado 5). |
-| A — Junções | verificado, ok | Chaves corretas; troca de horário tratada por H02/H27; duplicatas protegidas. `data_block_id` não se aplica (não há junção com bases de D-1/D-2). |
-| A — Cálculos | verificado, ressalvas | MAE e € conferidos de forma independente; unidade kWh × €/MWh ÷ 1000 correta. Achados 1 e 2. |
-| A — Afirmações sem evidência | verificado, ressalvas | Todos os números do FORMATO.md conferidos nos dados reais. Achados 3 e 4. |
-| A — Tratamentos | verificado, ok | Descarte dos nulos de troca de horário (decisão 3/H02); manutenção da hora de pico, com o custo sem ela (H15); alinhamento de preço (H27); preço negativo documentado. |
-| B — Segredos no código e no histórico | verificado, ok | Nada encontrado. |
-| B — `.env` e `data/` no `.gitignore` | verificado, ok | `.gitignore` não mudou; inclui `data/`, `.env` e `*.parquet`. |
-| B — SQL parametrizado | não aplicável | Sem SQL. |
-| B — Validação de entradas da API e do painel | não aplicável | Sem API nem painel. |
-| B — Dependências novas | verificado, ok | `pyarrow>=15`, justificada e sem CVE conhecida. |
-| B — Execução de comandos a partir de entrada | verificado, ok | Sem `subprocess`, `eval` nem `os.system`. |
-| B — Usuário somente leitura no banco | não aplicável | Sem conexão com banco. |
-| B — Caminhos fora da pasta esperada | não aplicável na prática | `--dados` e `--saida` são argumentos de uma CLI local operada pelo próprio usuário, sem entrada remota. |
-| B — Falta de variável de ambiente ou credencial | não aplicável | O PR não usa credenciais. |
-| B — Docker e GitHub Actions | não aplicável | Não foram alterados. |
-| B — `.claude/agents/` | não aplicável | Não foi alterado. |
-| B — pip-audit e bandit | verificado, ok | Ver acima. |
+- **Segredos:** procurei token, password, secret, api_key, `postgres://`, `KAGGLE_API_TOKEN=` e chaves privadas no diff e no `git log -p` do branch. Nada encontrado. Nenhum arquivo de `data/`, `.parquet` ou `.env` está versionado.
+- **`.gitignore`:** o PR não mexe nele. `data/`, `.env` e `*.parquet` continuam ignorados.
+- **`bandit -r src/validacao`:** nenhum achado. Em `tests/validacao`, 29 achados B101 (`assert`), esperados em pytest e sem relevância.
+- **`pip-audit -r requirements.txt`:** "No known vulnerabilities found" (versões instaladas: pandas 3.0.5, pyarrow 26.0.1).
+- **Dependência nova:** `pyarrow`, do projeto Apache Arrow (PyPI), justificada pelo parquet.
+- **Comandos externos:** nenhum `subprocess`, `eval` ou `exec`. `--dados` e `--saida` são argumentos de CLI dados pelo operador.
 
 ## Itens do checklist não aplicáveis
-SQL parametrizado; entradas de API e painel; usuário somente leitura no banco; credenciais e variáveis de ambiente;
-Docker e Actions; `.claude/agents/`. O PR não toca nenhuma dessas superfícies. Caminhos vindos de entrada: só há CLI local.
+
+- **Junções com `client`, clima, gás e `data_block_id`:** o PR só usa `train.csv` e o preço (este só na avaliação).
+- **Consultas SQL e conexão com o banco em modo somente leitura:** não há banco nem SQL no diff.
+- **Validação de entrada de API e de painel:** não há API nem painel no diff.
+- **Caminhos vindos de entrada externa (`../`):** só há argumentos de CLI locais.
+- **Parada sem variável de ambiente ou com credencial inválida:** o PR não usa credencial.
+- **Docker e GitHub Actions:** não estão no diff.
+- **`.claude/agents/`:** não está no diff.
+- **Normalização, encoding e seleção de atributos ajustados na validação:** não há modelo nem atributos. O único ajuste é a escolha do lag (achado 1).
 
 ## O que não consegui verificar e por quê
-- Se todo o D-2 está de fato disponível às 11h de D-1: tomei a tabela do `CLAUDE.md` como premissa, como manda o checklist. O código respeita a regra por data (lag de 48 h no relógio de parede; na semana da troca de primavera isso equivale a 47 h reais, ainda dentro de D-2).
-- O comportamento com um `train.csv` diferente do baixado (por exemplo, uma versão futura com outro fim de dados): `FIM_DADOS` e os números do FORMATO.md estão fixos para a versão atual.
-- O registro da rodada anterior em `agentes/registro/PR-03/verificacao.md` foi substituído por este arquivo na árvore de trabalho. A versão anterior continua no commit `d93fddd`.
+
+- Se "alvo até D-2" inclui as horas de D-2 depois das 11h. Segui a tabela do `CLAUDE.md`, que diz "até D-2". Não reabri a documentação da competição.
+- O `pip-audit` audita as versões que o pip resolve hoje (o `requirements.txt` só tem limites mínimos, `>=`). Versões antigas dentro desses limites não foram auditadas.
+- O comportamento com dados novos que tenham hora repetida no outono: os dados atuais não têm duplicata. Isso fica a cargo da guarda de `ler_alvo` e de `validar_formato`.
