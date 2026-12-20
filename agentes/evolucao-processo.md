@@ -29,3 +29,6 @@ O contador de tokens da sessão provavelmente não inclui o consumo dos subagent
 - Definir a fonte de medição dos tokens dos subagentes.
 - `.env`: aceitar `export`, linha recuada e comentário no fim da linha (hoje são xfail nos testes do QA).
 - Uniformizar o formato de `escopo_linhas` (relatório usa +x −y; o CSV usa a soma).
+- `scripts/auditar_pr.py`: `fora_do_codigo()` isenta da checagem de ordem qualquer `agentes/**/*.md`, inclusive `agentes/processo.md` e subpastas; limitar ao que de fato é documento de evolução (por exemplo, só `agentes/evolucao-processo.md`) e cobrir o `processo.md` com teste.
+- Documentar as regras de exclusão da checagem de ordem (registro, testes do QA, `agentes/*.md`) na docstring do auditor, no `processo.md` e no `auditor.md`.
+- Atualizar a contagem do PR-01 no título da primeira seção: o PR fechou com 7 verificações, 6 revisões e 3 execuções de QA.
