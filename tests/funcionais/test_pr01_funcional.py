@@ -404,8 +404,18 @@ def test_baixar_curl_falha_nao_deixa_zip_nem_extrai(tmp_path):
 def test_baixar_resposta_que_nao_e_zip_falha_sem_derrubar_zip_bom(tmp_path):
     curl = ("#!/usr/bin/env bash\nwhile [[ $# -gt 0 ]]; do [[ \"$1\" == \"--output\" ]] && o=\"$2\"; shift; done\n"
             "echo '<html>login</html>' > \"$o\"\n")
-    r = _rodar_baixar(tmp_path, curl)
+    primeiro = _rodar_baixar(tmp_path, CURL_OK)  # deixa um zip bom em data/raw
+    assert primeiro.returncode == 0, primeiro.stderr
+    bom = (tmp_path / "data/raw/enefit.zip").read_bytes()
+    (tmp_path / "data/extraido/train.csv").unlink()
+
+    (tmp_path / "bin/curl").write_text(curl)  # agora o servidor devolve uma página, não um zip
+    r = subprocess.run(["bash", str(tmp_path / "scripts/baixar_dados.sh")],
+                       env={**os.environ, "PATH": f"{tmp_path/'bin'}:{os.environ['PATH']}", "LOG": str(tmp_path)},
+                       capture_output=True, text=True, cwd=tmp_path)
     assert r.returncode != 0
+    assert (tmp_path / "data/raw/enefit.zip").read_bytes() == bom  # o zip bom foi preservado
+    assert not (tmp_path / "data/raw/enefit.zip.parcial").exists()
     assert not (tmp_path / "data/extraido/train.csv").exists()
 
 
@@ -422,3 +432,12 @@ def test_baixar_roda_de_outro_diretorio_e_duas_vezes(tmp_path):
                         env={**os.environ, "PATH": f"{tmp_path/'bin'}:{os.environ['PATH']}", "LOG": str(tmp_path)},
                         capture_output=True, text=True, cwd="/")
     assert r2.returncode == 0, r2.stderr
+
+
+def test_baixar_resposta_que_nao_e_zip_falha_tambem_sem_unzip(tmp_path):
+    curl = ("#!/usr/bin/env bash\nwhile [[ $# -gt 0 ]]; do [[ \"$1\" == \"--output\" ]] && o=\"$2\"; shift; done\n"
+            "echo '<html>login</html>' > \"$o\"\n")
+    r = _rodar_baixar(tmp_path, curl, sem_unzip=True)
+    assert r.returncode != 0
+    assert not (tmp_path / "data/raw/enefit.zip").exists()
+    assert "não é um zip" in r.stderr

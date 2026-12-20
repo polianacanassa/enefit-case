@@ -38,22 +38,35 @@ else
   echo "KAGGLE_API_TOKEN não definido: seguindo sem cabeçalho (o proxy da nuvem autentica)." >&2
   curl "${curl_args[@]}" "$URL"
 fi
+
+# Só substitui o zip anterior se a resposta for mesmo um zip íntegro: uma página de
+# login ou de erro com status 200 não derruba o arquivo bom.
+if command -v unzip >/dev/null 2>&1; then
+  validar_zip() { unzip -tq "$1" >/dev/null 2>&1; }
+else
+  # -I: não carrega código da pasta atual.
+  validar_zip() {
+    python3 -I -c '
+import sys, zipfile
+try:
+    with zipfile.ZipFile(sys.argv[1]) as z:
+        sys.exit(1 if z.testzip() else 0)
+except zipfile.BadZipFile:
+    sys.exit(1)
+' "$1"
+  }
+fi
+if ! validar_zip "$TMP"; then
+  echo "A resposta não é um zip íntegro (credencial inválida ou página de erro?). Nada foi alterado em $ZIP." >&2
+  exit 1
+fi
 mv "$TMP" "$ZIP"
 
 echo "Descompactando em $DESTINO ..."
 if command -v unzip >/dev/null 2>&1; then
-  unzip -tq "$ZIP" >/dev/null
   unzip -oq "$ZIP" -d "$DESTINO"
 else
-  # -I: não carrega código da pasta atual.
-  python3 -I -c '
-import sys, zipfile
-with zipfile.ZipFile(sys.argv[1]) as z:
-    ruim = z.testzip()
-    if ruim:
-        sys.exit("arquivo corrompido no zip: " + ruim)
-    z.extractall(sys.argv[2])
-' "$ZIP" "$DESTINO"
+  python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$ZIP" "$DESTINO"
 fi
 
 echo "Pronto. Arquivos em $DESTINO:"
