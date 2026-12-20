@@ -56,3 +56,57 @@ Conteúdo externo: li os CSVs só como dados (`python -I`, a partir do scratchpa
 - Se os dias "D-1" de preços e gás (preço do dia D-1, publicado em D-2) e o horário de publicação do leilão (cerca de 13h CET de D-1, citado no doc) correspondem ao mercado real. Seria fonte externa, fora da revisão estática. Contra o `data_block_id` a leitura está correta.
 - Se a convenção de fuso da previsão (hora local EET/EEST e rodada às 23h UTC) é a verdadeira. Aceitei a H27 e a decisão 1 como entrada. Não refiz esse teste.
 - Compatibilidade com pyarrow e holidays fora das versões instaladas (pyarrow 26.0.1 e holidays 0.111). Testei só o piso do pandas.
+
+## Revisão 2 — verificação do delta (de0c5cf..HEAD)
+
+Escopo: só o delta `git diff de0c5cf..origin/claude/compassionate-dirac-8j0pcq` (HEAD b789180; commits b124418, f851d73, 3fa7141, b789180). O contexto ao redor (`src/dados/`, `tests/`, `docs/tratamento.md`) foi lido, mas só o que o delta muda foi julgado. A descrição do PR e as seções anteriores deste arquivo não foram lidas.
+
+Veredito do delta: **APROVADO COM RESSALVAS** (nenhum achado crítico, alto ou médio; 6 baixos).
+
+### O que foi executado
+
+- `PYTHONPATH=src python -m dados.pipeline --entrada data/extraido --saida <scratchpad>/saida_rev2` (processo separado): saída concluída; o `contagens.json` novo é idêntico ao de `data/processado/`, inclusive `codigo.sha256` = `37129c80…769b`, que é o `hash_do_codigo()` do HEAD.
+- `pytest --ignore=tests/funcionais/test_pr02_funcional.py`: 284 passed, 3 xfailed (os 3 xfail são de `tests/funcionais/test_pr01_funcional.py`, fora do delta).
+- `bandit -r src/dados` (venv temporário): nenhum achado (465 linhas).
+- `pip-audit -r requirements.txt` (venv temporário): nenhuma vulnerabilidade conhecida. O delta não muda `requirements.txt`.
+- Leituras da saída gravada com `python -I` e scripts no scratchpad.
+
+### Conferências que sustentam o veredito
+
+1. **`hora_repetida` nas tabelas por condado (dados reais).** `historico_condado`: 64 linhas com `hora_repetida`, só em 2021-10-31 03:00 e 2022-10-30 03:00 (16 condados × 2 ocorrências × 2 outonos, o 12 incluído); 32 chaves (condado, `datetime`) repetidas na tabela inteira e 0 entre as linhas com `hora_repetida` = False. `previsao_condado`: 128 linhas (8 por condado: 2 outonos × 2 cópias × 2 rodadas), as mesmas duas horas; 64 chaves (condado, `origin_datetime`, `forecast_datetime`) repetidas na tabela inteira e 0 com o filtro. Junção do alvo (2.017.824 linhas) com `historico_condado` filtrado por condado e `datetime`, `validate="m:1"`: 2.017.824 linhas. Junção do alvo com a rodada de D-1 de `previsao_condado` filtrada: 2.017.824 linhas, `validate="m:1"` ok. Nenhuma linha duplicada.
+2. **`hours_ahead` 22–45 (docs/tratamento.md:62-67).** Medido em `previsao_condado` (condado 0), 637 dias com rodada de D-1: 341 certos, 296 errados. Detalhe: 290 dias com rodada à 01:00 + 2 dias (2021-11-01 e 2022-10-31, rodada às 02:00 do dia da troca) trazem a hora 22 e perdem a 46 (292 dias de horário padrão); 2 de primavera (2022-03-27, 2023-03-26) só trazem a 22; 2 de outono (2021-10-31, 2022-10-30) só perdem a 46. Total por estação: 294 a mais e 294 a menos; na tabela por estação (`previsao`), 32.928 a mais e 32.928 a menos. Todos os números do texto batem. `origin_datetime`: 01:00 em 1.580.544 linhas, 02:00 em 1.843.968, como escrito.
+3. **`test_a_saida_gravada_e_do_codigo_atual`.** Numa cópia temporária (`git archive HEAD src tests`, com `data/processado` por link simbólico), acrescentar 1 byte a `src/dados/fuso.py` faz o teste falhar; restaurado, passa. O teste detecta saída velha produzida por outra versão do código.
+4. **Invariância parametrizada (tests/test_dados_disponibilidade.py:104-128).** Mutações em `disponibilidade.py` na mesma cópia temporária, cada uma reprovada pelos testes do delta:
+   - corte do histórico pela hora local em D-1 10h (o erro antigo): falham `test_trocar_o_futuro_por_lixo_nao_muda_a_saida[2022-01-15-…-historico]` e o controle de janeiro (o caso de junho passa, como esperado: no verão hora local = rótulo);
+   - alvo `< D`, cliente `<= D-1`, preços/gás `<= D`, gás sozinho `<= D`, previsão de qualquer rodada, previsão só da rodada de D, neve `<= D+1`: em cada uma falham os casos de junho e de janeiro da base mutada e o controle;
+   - calendário `<= D+1`: falham os dois casos da invariância de calendário (o controle não cobre o calendário; ver itens fora do delta).
+   No conjunto `tests/test_dados_*.py`, a mutação do corte do histórico derruba 15 testes: os 14 comportamentais citados em docs/tratamento.md:139 mais o novo teste do hash.
+5. **Vazamento temporal.** `git diff de0c5cf..HEAD -- src/dados/disponibilidade.py` vem vazio: nenhuma regra de `disponivel_para` mudou. Os testes alterados usam `disp.ultimo_rotulo_historico(dia)` e `datetime_rotulo`, que é a regra pelo `data_block_id`.
+6. **Citações do condado 12.** H04, `hipoteses/resultados/H04-neve-paineis.md:52`: "Condado 12 (sem estação) usa a média nacional de temperatura e de neve observada." Existe (a citação omite o parêntese). H03: ver achado 2. A versão C de +2,24% está em `H03-cobertura-espacial-clima.md:18,21`.
+
+### Achados
+
+| # | Severidade | Checklist | Arquivo:linha | Descrição | Evidência |
+|---|---|---|---|---|---|
+| R2-1 | baixa | A — Junções / Afirmações | docs/tratamento.md:47-50; src/dados/clima.py:59-62 (docstring de `clima_por_condado`) | A orientação "use só `hora_repetida` = False … nenhuma linha de treino fica sem par" vale para junções na mesma hora. Com o alvo real, a junção sem filtro também não duplica nada, porque a hora repetida do alvo já foi descartada; logo, a frase "sem ela a junção por condado e hora duplicaria linhas" não se aplica ao alvo. O risco real está nas junções defasadas (lags de 48 h e 168 h do PR-04): uma linha do alvo cujo lag cai na hora repetida fica **sem par** com o filtro e **duplicada** sem ele. O documento não avisa disso. | Alvo × `historico_condado` sem filtro: 2.017.824 → 2.017.824 (0 extras); o mesmo com a previsão. Linhas do alvo cujo lag de 48 h cai em 03:00 de outono: 126 (2021-11-02 03:00) + 138 (2022-11-01 03:00); lag de 168 h: 126 (2021-11-07) + 138 (2022-11-06). |
+| R2-2 | baixa | A — Afirmações | docs/tratamento.md:83; src/dados/clima.py:6-7 | Entre aspas, como citação da H03: "condado 12 recebe a média nacional em todas as versões". A frase não existe literalmente. O conteúdo é fiel, mas as aspas atribuem a frase ao documento. | `H03-cobertura-espacial-clima.md:9`: "Condado 12 (sem ponto) recebe a média nacional em todas."; linha 23: "(sem ponto, média nacional em todas as versões)". |
+| R2-3 | baixa | A — Tratamentos / Afirmações | docs/tratamento.md:84-86; src/dados/clima.py:8-9 | Ler a decisão 7 ("sem vizinhos e sem média nacional") como recusa só da média nacional como atributo **adicional** é uma interpretação de uma decisão humana do portão. É plausível: a H04, confirmada na decisão 10, usa a média nacional no condado 12. Mas o texto da decisão não diz isso, e o item não está em "Pendências para o portão". | `hipoteses/decisoes.md`, decisão 7: "sem vizinhos e sem média nacional". Seção "Pendências para o portão" (docs/tratamento.md:152-163): itens 1 a 3, nenhum sobre o condado 12. |
+| R2-4 | baixa | A — Afirmações | docs/tratamento.md:154 | O texto diz "O PR segue duas leituras" e lista três itens (histórico, `hours_ahead`, preços e gás). | docs/tratamento.md:154 e os itens 1, 2 e 3 logo abaixo. |
+| R2-5 | baixa | A — Afirmações | docs/tratamento.md:68 | "A verificação independente citou 292 dias: é o número só dos dias de horário padrão." A frase remete a um documento externo, sem caminho nem link, e só faz sentido com esse contexto. Não foi conferida: a instrução foi não ler `verificacao.md`. O número 292 está certo como contagem de dias de horário padrão (item 2 acima). | docs/tratamento.md:68; medição no item 2 das conferências. |
+| R2-6 | baixa | A — Afirmações (alcance da prova) | src/dados/pipeline.py:29-34; docs/tratamento.md:13-14 e 149-150 | `hash_do_codigo` cobre só `src/dados/*.py` (nome e bytes, primeiro nível). Uma saída gerada com o mesmo código a partir de outra entrada (`data/extraido` diferente) ou com outra versão de pandas/pyarrow/holidays passa no teste. O texto restringe a garantia à "outra versão do código", o que é verdade, mas "uma saída velha não passa em silêncio" pode ser lido de forma mais ampla. | `pipeline.py:32`: `for arq in sorted(Path(__file__).parent.glob("*.py"))`. Num subdiretório `src/dados/sub/novo.py` criado na cópia temporária, o teste continuou passando (hoje não existem subpacotes, então o efeito prático é nulo). |
+
+### Itens do checklist fora do delta
+
+- A — Vazamento na validação (sem validação neste PR; PR-03).
+- A — Cálculos de métrica e unidades (o delta não mexe em métricas nem preços).
+- B — `.gitignore`: o delta não o altera; `data/` e `.env` continuam nas linhas 1 e 2; `git ls-files data` vem vazio.
+- B — SQL, API/painel, usuário somente leitura, caminhos `../`, variáveis de ambiente, Docker, GitHub Actions, `.claude/agents/`: o delta não toca em nada disso.
+- B — Dependências novas: nenhuma (`hashlib` é da biblioteca padrão); `requirements.txt` fora do delta.
+- B — Segredos: busca no diff por token/senha/password/secret/postgres:// /api_key/neon sem ocorrências; a linha nova do CSV de uso de IA não traz segredo.
+- B — Execução de comando a partir de entrada externa: o delta não tem nenhuma.
+
+### O que não consegui verificar e por quê
+
+- A afirmação de docs/tratamento.md:68 sobre o que a verificação anterior citou: exigiria ler `verificacao.md`, e a instrução foi não ler (achado R2-5).
+- O teste de controle `test_o_lixo_so_aparece_se_a_funcao_vazar` não cobre o calendário (o lixo é `feriado = True`, indistinguível de um feriado real). A mutação do calendário é pega pela invariância, não pelo controle. Não é achado: o texto em docs/tratamento.md:131-132 não diz que o controle cobre as 8 bases.
+- A seleção sintética da previsão em janeiro usa rodadas às 02:00 (no dado real é 01:00 no inverno). Como a seleção é pela data de `forecast_datetime`, isso não muda o resultado, mas o caso de janeiro não reproduz o relógio real da rodada.
