@@ -75,6 +75,7 @@ def construir(
     base_arquivos=None,  # arquivos que já estão na base (main)
     apagar=(),  # arquivos da base apagados no commit 1
     codigo_na_verificacao=None,
+    funcionais_no_qa=None,  # testes do QA, no mesmo commit do qa.md
     depois_do_qa=None,
     qa_antes_da_verificacao=False,
     tudo_num_commit=False,
@@ -101,7 +102,7 @@ def construir(
         (raiz / rel).unlink()
     arq_tarefa = {f"{PASTA}/tarefa.md": tarefa, "src/novo.py": "y = 1\n", **(codigo or {})}
     arq_verif = {f"{PASTA}/verificacao.md": verificacao, **(codigo_na_verificacao or {})}
-    arq_qa = {f"{PASTA}/qa.md": qa}
+    arq_qa = {f"{PASTA}/qa.md": qa, **(funcionais_no_qa or {})}
     if uso_ia is not False:
         arq_qa["agentes/registro/uso_ia_execucoes.csv"] = uso_ia
 
@@ -323,16 +324,55 @@ def test_codigo_alterado_sem_commit_reprova(repo):
     so_falha(repo, "ordem")
 
 
-def test_registro_e_testes_do_qa_depois_da_verificacao_sao_permitidos(tmp_path):
-    construir(
-        tmp_path,
-        depois_do_qa={
-            f"{PASTA}/relatorio.md": "relatório\n",
-            "tests/funcionais/test_x.py": "def test_x():\n    pass\n",
-        },
-    )
+def test_relatorio_depois_do_qa_e_permitido(tmp_path):
+    construir(tmp_path, depois_do_qa={f"{PASTA}/relatorio.md": "relatório\n"})
     _, aprovado = rodar(tmp_path)
     assert aprovado
+
+
+FUNCIONAL = "tests/funcionais/test_x.py"
+
+
+def test_testes_do_qa_no_commit_do_qa_sao_permitidos(tmp_path):
+    construir(tmp_path, funcionais_no_qa={FUNCIONAL: "def test_x():\n    pass\n"})
+    _, aprovado = rodar(tmp_path)
+    assert aprovado
+
+
+def test_testes_do_qa_antes_do_qa_sao_permitidos(tmp_path):
+    construir(tmp_path, codigo_na_verificacao={FUNCIONAL: "def test_x():\n    pass\n"})
+    _, aprovado = rodar(tmp_path)
+    assert aprovado
+
+
+def test_teste_do_qa_enfraquecido_depois_do_qa_reprova(tmp_path):
+    construir(
+        tmp_path,
+        funcionais_no_qa={FUNCIONAL: "def test_x():\n    assert 1 == 2\n"},
+        depois_do_qa={FUNCIONAL: "def test_x():\n    pass\n"},
+    )
+    por_nome, aprovado = rodar(tmp_path)
+    assert not aprovado
+    assert any("alterado depois do qa.md" in d for d in por_nome[NOME_ORDEM].detalhes)
+
+
+def test_teste_novo_do_qa_depois_do_qa_reprova(tmp_path):
+    construir(tmp_path, depois_do_qa={FUNCIONAL: "def test_x():\n    pass\n"})
+    so_falha(tmp_path, "ordem")
+
+
+def test_teste_do_qa_apagado_depois_do_qa_reprova(tmp_path):
+    construir(tmp_path, funcionais_no_qa={FUNCIONAL: "def test_x():\n    pass\n"})
+    apagar_e_commitar(tmp_path, FUNCIONAL, "apaga teste do QA")
+    so_falha(tmp_path, "ordem")
+
+
+def test_teste_do_qa_alterado_sem_commit_reprova(tmp_path):
+    construir(tmp_path, funcionais_no_qa={FUNCIONAL: "def test_x():\n    pass\n"})
+    escrever(tmp_path, FUNCIONAL, "def test_x():\n    assert True\n")
+    por_nome, aprovado = rodar(tmp_path)
+    assert not aprovado
+    assert any("não commitada" in d for d in por_nome[NOME_ORDEM].detalhes)
 
 
 # --- base --------------------------------------------------------------------------------
@@ -392,16 +432,18 @@ def apagar_e_commitar(raiz, rel, msg):
     git(raiz, "commit", "-m", msg)
 
 
-def test_codigo_criado_e_apagado_na_propria_branch_nao_conta(repo):
-    # Sem efeito líquido contra a base: não está no diff, então não há o que ordenar.
+def test_codigo_criado_e_apagado_depois_do_qa_reprova(repo):
+    # Sem efeito líquido contra a base, mas a versão verificada tinha o arquivo.
     apagar_e_commitar(repo, "src/novo.py", "apaga o que a branch criou")
-    _, aprovado = rodar(repo)
-    assert aprovado
-
-
-def test_codigo_da_base_apagado_depois_do_qa_reprova(repo):
-    apagar_e_commitar(repo, "src/modulo.py", "apaga código da base depois do QA")
     so_falha(repo, "ordem")
+
+
+def test_dado_commitado_e_apagado_na_propria_branch_reprova(tmp_path):
+    construir(tmp_path, codigo={"data/raw/x.csv": "a\n"})
+    apagar_e_commitar(tmp_path, "data/raw/x.csv", "apaga o dado")
+    por_nome, aprovado = rodar(tmp_path)
+    assert not aprovado
+    assert not por_nome["Diff sem data/ nem .env"].ok  # continua no histórico do PR
 
 
 def test_codigo_apagado_sem_commit_reprova(repo):

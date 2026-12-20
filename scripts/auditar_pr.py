@@ -8,7 +8,8 @@ Checagens (todas rodam, mesmo que uma falhe, para o relatório listar tudo o que
   2. verificacao.md e qa.md têm um veredito válido (e nenhum é REPROVADO);
   3. as etapas foram feitas na ordem do processo: tarefa, código do PR, verificação, QA, cada
      uma num commit posterior ao da anterior (código alterado, ou apagado, depois da
-     verificação reprova; etapa ou código não commitado também, pois a ordem não se prova);
+     verificação reprova; etapa ou código não commitado também, pois a ordem não se prova;
+     tests/funcionais/ só pode mudar até o commit do qa.md);
   4. os testes passam no estado atual da branch;
   5. o diff contra a base não traz data/ nem .env;
   6. as hipóteses citadas na tarefa existem e estão com status "aprovada";
@@ -42,7 +43,8 @@ PADRAO_STATUS = re.compile(r"^Status:[ \t]*(\S+)", re.MULTILINE)
 
 # Fora do "código do PR" para a ordem das etapas: o registro do processo e os testes do QA
 # são produzidos depois da verificação por desenho.
-PREFIXOS_FORA_DO_CODIGO = ("agentes/registro/", "tests/funcionais/")
+PREFIXO_TESTES_QA = "tests/funcionais/"
+PREFIXOS_FORA_DO_CODIGO = ("agentes/registro/", PREFIXO_TESTES_QA)
 
 COMANDO_TESTES_PADRAO = [sys.executable, "-m", "pytest", "-q"]
 
@@ -155,6 +157,17 @@ def checar_ordem(raiz: Path, pasta: Path, base: str) -> Checagem:
         if validas and not soltos:
             ordem.append((rotulo, max(validas)))
 
+    # Testes do QA: valem até o commit do qa.md. Alterá-los (ou apagá-los) depois do QA
+    # tira o respaldo do veredito, então reprova.
+    p_qa = dict(ordem).get("qa.md")
+    if p_qa is not None:
+        for caminho in sorted(a for a in alterados if a.startswith(PREFIXO_TESTES_QA)):
+            p = posicao_do_arquivo(raiz, caminho, pos)
+            if p is None:
+                detalhes.append(f"{caminho}: alteração não commitada, ordem não comprovada")
+            elif p > p_qa:
+                detalhes.append(f"{caminho} foi alterado depois do qa.md")
+
     detalhes += [
         f"{depois} não vem depois de {antes} (mesmo commit ou ordem invertida)"
         for (antes, p_antes), (depois, p_depois) in zip(ordem, ordem[1:])
@@ -196,7 +209,7 @@ def proibido(caminho: str) -> bool:
 def arquivos_alterados(
     raiz: Path, base: str, incluir_apagados: bool = False
 ) -> tuple[set[str], str | None]:
-    """Arquivos alterados em relação à base: commits, alterações não commitadas e novos.
+    """Arquivos alterados em relação à base: diff, alterações não commitadas, novos e histórico.
 
     Por padrão os apagados ficam de fora (apagar dado versionado é a limpeza desejada);
     a checagem de ordem os inclui. Retorna (arquivos, mensagem de erro).
@@ -208,6 +221,9 @@ def arquivos_alterados(
         ("diff", "--name-only", "-z", *filtro, f"{base}...HEAD", "--"),  # commits
         ("diff", "--name-only", "-z", *filtro, "HEAD", "--"),  # não commitado
         ("ls-files", "--others", "--exclude-standard", "-z"),  # novos, fora do Git
+        # Tudo que algum commit da branch tocou, mesmo o que foi criado e depois apagado:
+        # o histórico do PR vai junto no merge (dado commitado e removido continua nele).
+        ("log", "--name-only", "-z", "--format=", *filtro, f"{base}..HEAD", "--"),
     )
     arquivos: set[str] = set()
     for cmd in comandos:
