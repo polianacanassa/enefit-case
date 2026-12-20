@@ -41,10 +41,17 @@ PADRAO_VEREDITO = re.compile(
 PADRAO_HIPOTESE = re.compile(r"\bH\d{2,}\b")
 PADRAO_STATUS = re.compile(r"^Status:[ \t]*(\S+)", re.MULTILINE)
 
-# Fora do "código do PR" para a ordem das etapas: o registro do processo e os testes do QA
-# são produzidos depois da verificação por desenho.
+# Fora do "código do PR" para a ordem das etapas: o registro do processo, os testes do QA e
+# os documentos do processo (agentes/*.md) podem vir depois da verificação.
 PREFIXO_TESTES_QA = "tests/funcionais/"
 PREFIXOS_FORA_DO_CODIGO = ("agentes/registro/", PREFIXO_TESTES_QA)
+
+
+def fora_do_codigo(caminho: str) -> bool:
+    """Registro do processo, testes do QA e documentação do processo (agentes/*.md)."""
+    return caminho.startswith(PREFIXOS_FORA_DO_CODIGO) or (
+        caminho.startswith("agentes/") and caminho.endswith(".md")
+    )
 
 COMANDO_TESTES_PADRAO = [sys.executable, "-m", "pytest", "-q"]
 
@@ -139,7 +146,7 @@ def checar_ordem(raiz: Path, pasta: Path, base: str) -> Checagem:
     grupos: list[tuple[str, list[str]]] = []
     if (pasta / "tarefa.md").is_file():
         grupos.append(("tarefa.md", [str((pasta / "tarefa.md").relative_to(raiz))]))
-    codigo = sorted(a for a in alterados if not a.startswith(PREFIXOS_FORA_DO_CODIGO))
+    codigo = sorted(a for a in alterados if not fora_do_codigo(a))
     if codigo:
         grupos.append(("código do PR", codigo))
     for f in ("verificacao.md", "qa.md"):

@@ -330,6 +330,20 @@ def test_relatorio_depois_do_qa_e_permitido(tmp_path):
     assert aprovado
 
 
+def test_documento_do_processo_depois_do_qa_e_permitido(tmp_path):
+    construir(tmp_path, depois_do_qa={"agentes/evolucao-processo.md": "# Evolução\n"})
+    _, aprovado = rodar(tmp_path)
+    assert aprovado
+
+
+@pytest.mark.parametrize(
+    "caminho", ["agentes/gerar.py", ".claude/agents/qa.md", "docs/nota.md", "scripts/x.sh"]
+)
+def test_outros_arquivos_depois_do_qa_continuam_reprovando(tmp_path, caminho):
+    construir(tmp_path, depois_do_qa={caminho: "x\n"})
+    so_falha(tmp_path, "ordem")
+
+
 FUNCIONAL = "tests/funcionais/test_x.py"
 
 
