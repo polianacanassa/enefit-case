@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from dados import disponibilidade as disp
-from dados import pipeline
+from dados import clima, leitura, neve, pipeline, tratamento
 
 PASTA = Path(__file__).resolve().parents[1] / "data" / "processado"
 pytestmark = pytest.mark.skipif(not (PASTA / "contagens.json").exists(), reason="rode python -m dados.pipeline")
@@ -62,9 +62,40 @@ def test_juncao_estacao_condado_nao_muda_linhas(contagens):
     assert contagens["estacoes"]["condados_sem_estacao"] == [12]
 
 
-def test_previsao_sem_radiacao_negativa():
-    p = _ler("previsao", columns=["direct_solar_radiation", "surface_solar_radiation_downwards"])
+def test_previsao_sem_valores_negativos_nas_colunas_truncadas(contagens):
+    p = _ler("previsao", columns=tratamento.COLUNAS_TRUNCADAS_EM_ZERO)
     assert (p.min() >= 0).all()
+    assert contagens["previsao"]["negativos_truncados_em_zero"] == {
+        "direct_solar_radiation": 61559, "surface_solar_radiation_downwards": 41682,
+        "snowfall": 36466, "total_precipitation": 79808}
+    assert (_ler("previsao_condado", columns=["snowfall", "total_precipitation"]).min() >= 0).all()
+    assert (_ler("neve", columns=["neve_acumulada_cm"])["neve_acumulada_cm"] >= 0).all()
+
+
+def test_truncar_a_neve_prevista_nao_muda_com_neve_e_o_desvio_e_minimo():
+    """Evidência da decisão 14, reproduzível: neve com e sem a truncagem do snowfall previsto, a partir do CSV bruto."""
+    bruto = Path(__file__).resolve().parents[1] / "data" / "extraido"
+    if not (bruto / "forecast_weather.csv").exists():
+        pytest.skip("data/extraido/ ausente: baixe os dados (scripts/baixar_dados.sh)")
+    mapa = clima.mapa_estacao_condado(leitura.ler("estacoes", bruto))
+    cols = ["latitude", "longitude", "origin_datetime", "hours_ahead", "forecast_datetime", "snowfall"]
+    prev = pd.read_csv(bruto / "forecast_weather.csv", usecols=cols, parse_dates=["origin_datetime", "forecast_datetime"])
+    prev = clima.anexar_condado(prev, mapa)
+    hist = _ler("historico_condado", columns=["county", "datetime", "temperature", "snowfall"])
+    chave, hora = ["origin_datetime", "hours_ahead", "forecast_datetime"], ["origin_datetime", "forecast_datetime"]
+
+    def neve_de(p):
+        return neve.neve_acumulada(hist, clima.clima_por_condado(p, chave, ["snowfall"], hora))
+
+    sem = neve_de(prev)  # sem truncar
+    com = neve_de(prev.assign(snowfall=prev["snowfall"].clip(lower=0)))
+    m = sem.merge(com, on=["county", "dia"], suffixes=("_sem", "_com"), validate="1:1")
+    assert (m["neve_acumulada_cm_sem"] < 0).sum() == 180  # o achado do QA
+    assert (m["neve_acumulada_cm_com"] >= 0).all()
+    assert (m["com_neve_sem"] == m["com_neve_com"]).all()  # nenhum com_neve muda
+    desvio = (m["neve_acumulada_cm_com"] - m["neve_acumulada_cm_sem"]).abs()
+    assert desvio.max() < 0.003  # cm; medido: 0,0023
+    assert (desvio > 1e-12).sum() == 2815  # condado-dias cujo valor contínuo muda
 
 
 def test_hora_repetida_nas_tabelas_por_condado_permite_juntar_sem_duplicar():
