@@ -1,5 +1,9 @@
 # PR-03 — Validação temporal e linha de base
 
+> Nota de registro: o pedido original citava o requisito F21 em `hipoteses/decisoes.md`. O F21 está em
+> `hipoteses/conciliacao.md` (linha da tabela de hipóteses só da fase 0), e a citação foi corrigida aqui.
+> A seção "Hipóteses relacionadas" foi acrescentada pelo programador ao salvar a tarefa.
+
 ## Objetivo
 Validação temporal que simula o relógio dos dados e linha de base.
 
