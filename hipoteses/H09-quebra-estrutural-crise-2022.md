@@ -1,0 +1,13 @@
+# H09 — A crise de preços de 2022 reduziu o consumo por cliente de forma persistente, e treinar com todo o histórico enviesa a previsão de 2023
+
+Status: aprovada
+Grupo: mercado/negócio
+Nível: C
+Origem: `electricity_prices.csv`: média trimestral de 122 €/MWh (3º tri/2021), 275 €/MWh (3º tri/2022), 99 €/MWh (1º tri/2023) e 66 €/MWh (2º tri/2023). A base de clientes cresceu de 3.159 para cerca de 6.670 pontos de medição (`eic_count`) no período, com mudança de composição. Combinada com a fase 0 (F13): o consumo empresarial por ponto caiu cerca de 15% entre jan/22 e jan/23, e não se sabe se vem da crise ou da entrada de clientes menores. O teste cobre empresas e residenciais.
+Por que importa: se houve mudança de comportamento (economia de energia, troca de aparelhos, mais autoconsumo) que persiste ou reverte em 2023, a escolha da janela de treino e o peso de dados antigos mudam. Para o negócio, indica se a demanda por cliente voltou ao patamar pré-crise.
+Como testar: consumo por ponto de medição (alvo de consumo dividido por `eic_count` da foto correspondente), para empresas (`is_business=1`) e residenciais (`is_business=0`) separadamente, por mês, ajustado por temperatura (regressão do consumo diário por cliente em graus-dia de aquecimento, estimada em set–dez/2021). Comparar resíduos médios em set–dez/2021, set–dez/2022 e jan–mai/2023, por tipo de produto. Para separar comportamento de composição (F13), repetir o cálculo num painel balanceado: só os segmentos presentes nos dois períodos comparados. Em seguida, comparar na validação temporal (jan–mai/2023) um modelo treinado com todo o histórico contra um com peso maior nos últimos 6 meses.
+Confirma se: em empresas ou em residenciais, o consumo por cliente ajustado por temperatura, no painel balanceado, em set–dez/2022 é pelo menos 7% menor que em set–dez/2021, e o modelo com peso recente reduz o MAE de consumo em jan–mai/2023 em pelo menos 2%.
+Para empresas, a queda de cerca de 15% da fase 0 é atribuída à composição se a queda no painel balanceado for menos da metade da queda bruta. Refuta se: a diferença ajustada no painel balanceado é menor que 3% nos dois grupos ou o modelo com peso recente não melhora o MAE.
+Tempo estimado: 3 h | Impacto: médio
+Prioridade sugerida: 7. Relevante para a janela de treino, mas confundida por várias mudanças simultâneas.
+Observações: a composição da carteira mudou muito (clientes novos com painéis maiores consomem menos da rede por autoconsumo), o que pode imitar uma queda de comportamento; o teste por tipo de produto e por unidade de previsão ajuda, mas não elimina. O `eic_count` da foto D-2 é o que o modelo veria; para análise descritiva pode-se usar a foto do mesmo dia.
