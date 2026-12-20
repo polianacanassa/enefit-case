@@ -22,7 +22,7 @@ conferem esses números e só rodam se a pasta existir; um teste falha se a saí
 | `gas_prices.csv` → `gas` | 637 | só confere chave única e `origin_date` = `forecast_date` − 1 dia | 0 | 637 | — |
 | `electricity_prices.csv` → `precos` | 15.286 | soma 1 h ao `forecast_date` e ao `origin_date` (colunas `datetime_local` e `origin_local`), o ano todo | **15.286** deslocadas; 2 horas ausentes na primavera (02h CET de 27/03/2022 e 26/03/2023); 2 linhas `hora_troca` no outono | 15.286 | decisão 3 (H02) e H27 |
 | `historical_weather.csv` → `historico` | 1.710.802 | rótulo UTC+3 fixo convertido para Europe/Tallinn; `datetime_rotulo` guarda o original; hora repetida do outono mantida e sinalizada | **790.274** deslocadas (46,2%); **448** sinalizadas como `hora_repetida` (mantidas); **4** descartadas (duplicata no CSV bruto) | 1.710.798 | decisão 1 (H01) |
-| `forecast_weather.csv` → `previsao` | 3.424.512 | radiação prevista truncada em zero; hora repetida do outono mantida e sinalizada | **61.559** valores de `direct_solar_radiation` e **41.682** de `surface_solar_radiation_downwards` truncados; **896** linhas sinalizadas como `hora_repetida` (448 chaves; mantidas) | 3.424.512 | decisão 2 (H13); H27 |
+| `forecast_weather.csv` → `previsao` | 3.424.512 | radiação, neve e precipitação previstas truncadas em zero; hora repetida do outono mantida e sinalizada | **61.559** valores de `direct_solar_radiation`, **41.682** de `surface_solar_radiation_downwards`, **36.466** de `snowfall` e **79.808** de `total_precipitation` truncados; **896** linhas sinalizadas como `hora_repetida` (448 chaves; mantidas) | 3.424.512 | decisões 2 (H13) e 14; H27 |
 | `historico` → `historico_condado` | — | média por condado e hora (e `ocorrencia`) | — | 244.400 (16 condados × 15.275) | decisão 7 (H03) |
 | `previsao` → `previsao_condado` | — | média por condado, rodada e hora-alvo | — | 489.216 | decisão 7 (H03) |
 | calendário | — | feriados `holidays` EE | 21 feriados, 21 vésperas, em 637 dias | 637 | decisão 9 (H11) |
@@ -74,6 +74,10 @@ primavera. A conta deste PR, por tabela:
   no PR-04 (decisão 1, ressalvas). A causa (fuso fixo) é inferida, não confirmada.
 - **Radiação prevista truncada em zero (decisão 2, H13).** Só a previsão tem negativos (máximo de 0,8 Wh/m² em módulo). O
   histórico não tem nenhum.
+- **Neve e precipitação previstas truncadas em zero (decisão 14, achado do QA).** `snowfall` (mínimo −3,8e-6 m) e `total_precipitation`
+  (mínimo −1,5e-5 m) têm o mesmo tipo de ruído numérico da radiação. Truncar antes da média por condado muda o valor contínuo da neve
+  acumulada em 2.815 de 10.192 condado-dias, no máximo 0,0023 cm, e **não muda `com_neve` em nenhum**. A H04 foi medida sem a truncagem;
+  o PR-04 deve rodar o modelo de inverno com e sem ela. Justificativa completa e opções em `hipoteses/decisoes.md` (decisão 14).
 - **Preços em hora local (decisão 3, H02/H27).** O alinhamento reaproveita `src/enefit/tratamento_precos.py` (PR anterior),
   com a mesma guarda de premissa. As colunas originais ficam; a seleção por disponibilidade usa as originais.
 - **Mapeamento estação → condado (decisão 7, H03).** Latitude e longitude arredondadas a 0,1° nos dois lados antes da junção
@@ -148,6 +152,19 @@ disponibilidade sobre a saída gravada. Funciona em qualquer clone e em CI. `tes
 contagens reais e só roda com `data/processado/` presente (o `skip` informa o motivo); rode o pipeline antes de rodar os testes.
 Esses testes leem os Parquet gravados, e por isso `test_a_saida_gravada_e_do_codigo_atual` **falha** se o `sha256` do código em
 `contagens.json` não for o do código atual (uma saída velha não passa em silêncio).
+
+## Registro do teste vermelho do QA: como e por que foi tratado
+
+1. O QA reproduziu a especificação (neve acumulada não negativa) e achou 180 condado-dias com valor entre −0,0019 e 0 cm. O código
+   estava errado, não o teste. O teste `test_neve_acumulada_nao_e_negativa` foi **mantido vermelho** e commitado assim, em vez de ser
+   marcado como falha esperada ou ter uma tolerância arbitrária, para que o achado ficasse visível na suíte até haver decisão.
+2. Foram pesadas três opções (truncar no tratamento, só documentar, truncar só na neve), com a evidência medida. O portão escolheu
+   truncar no tratamento da previsão, no padrão da radiação (decisão 14).
+3. A correção está em `tratar_previsao` (`COLUNAS_TRUNCADAS_EM_ZERO`). O teste do QA ficou **verde sem ser alterado**.
+4. A justificativa virou teste: `test_truncar_a_neve_prevista_nao_muda_com_neve_e_o_desvio_e_minimo` recalcula, a partir do CSV bruto,
+   a neve com e sem a truncagem e exige os 180 negativos antes, zero depois, nenhum `com_neve` diferente e desvio máximo abaixo de
+   0,003 cm. Se os dados ou o tratamento mudarem, esse teste falha e a decisão precisa ser revista.
+5. Testes unitários cobrem a truncagem das duas colunas e a média por condado depois dela.
 
 ## Pendências para o portão
 

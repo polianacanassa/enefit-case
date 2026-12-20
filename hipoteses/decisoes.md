@@ -99,3 +99,29 @@ Estas decisões são da revisão humana no portão. As mudanças de código que 
 ## 13. Escopo do nível C
 
 **Decisão:** do nível C foram testadas só as de custo baixo: **H08, H20 e H15**. As demais (**H23, H17, H19, H07, H09, H21, H25 e H26**) ficam fora **por prazo, não por falta de mérito**, e vão para estudos futuros.
+
+# Decisões do portão — achado do QA do PR-02
+
+## 14. Truncar em zero o `snowfall` e a `total_precipitation` previstos, no mesmo padrão da radiação (H13)
+
+**Origem:** o QA do PR-02 (`agentes/registro/PR-02/qa.md`) deixou um teste vermelho de propósito, `test_neve_acumulada_nao_e_negativa`: a previsão traz `snowfall` com ruído numérico negativo, e `neve_acumulada_cm` ficava entre −0,0019 e 0 cm em 180 condado-dias. A verificação da mesma coluna mostrou o mesmo ruído em `total_precipitation`. A H04 foi confirmada sem truncar, e nenhuma hipótese aprovada trata esse ruído; esta decisão cobre a lacuna.
+
+**Opções avaliadas:**
+
+- **A. Truncar em zero no tratamento da previsão (escolhida).** Antes da média por condado, junto com a radiação.
+- **B. Não truncar e documentar.** Exigiria trocar o teste por uma tolerância arbitrária e deixaria `previsao_condado.snowfall` negativo para todo consumidor futuro.
+- **C. Truncar só dentro da neve acumulada.** Corrigiria o atributo da neve e deixaria a coluna do condado negativa.
+
+**Decisão:** A. `snowfall` e `total_precipitation` previstos são truncados em zero em `tratar_previsao`.
+
+**Evidência (reproduzível):** `tests/test_dados_integracao.py::test_truncar_a_neve_prevista_nao_muda_com_neve_e_o_desvio_e_minimo` recalcula a neve a partir do CSV bruto com e sem a truncagem.
+
+- Valores truncados: 36.466 de `snowfall` (mínimo −3,8e-6 m) e 79.808 de `total_precipitation` (mínimo −1,5e-5 m), de 3.424.512 linhas. O histórico não tem nenhum negativo.
+- Desvio no atributo: o valor contínuo muda em 2.815 dos 10.192 condado-dias, no máximo 0,0023 cm (limite do teste: 0,003 cm). Os 180 negativos somem.
+- **`com_neve` não muda em nenhum dos 10.192 condado-dias** (49,4% de nov–mar antes e depois). Como o limiar é 1 cm, o resultado da H04 (razão 3,97 e ganho de 5,39%) não é afetado pelo atributo binário.
+
+**Ressalvas:**
+
+- É um tratamento por analogia com a H13 (ruído numérico minúsculo, truncar não distorce o sinal); não é uma hipótese confirmada.
+- A H04 foi medida sem a truncagem. O PR-04 deve rodar o modelo de inverno com e sem ela, como faz com a conversão de fuso.
+- A média por condado de valores truncados tem viés positivo de ordem 1e-3 cm.
