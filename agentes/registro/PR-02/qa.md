@@ -107,3 +107,18 @@ Observações do QA, sem achado de código:
 - `pytest tests --ignore=tests/funcionais` (suíte do PR e demais): **204 passaram**.
 
 Veredito: APROVADO. O único ressalva da revisão 2 (teste vermelho) foi resolvido e justificado (decisão 14); sem novos achados.
+
+## Revisão 4 — QA do delta
+
+Veredito: APROVADO
+
+Escopo: `git diff f48605a..HEAD` (textos/docstrings, teste unitário novo, merge da main com o PR-03, renumeração da decisão de truncagem de neve de 14 para 15). Não refiz o QA das revisões anteriores nem rodei a suíte inteira.
+
+| Item | Teste | Resultado |
+|---|---|---|
+| R4-1: referência obsoleta à decisão 14 | `tests/funcionais/test_pr02_funcional.py`: linha 667 agora exige `"## 15. Truncar"`; comentário (506) e nome do teste (652, `test_r3_e_decisao_15_...`) atualizados; nenhuma asserção enfraquecida (a busca ficou mais específica) | corrigido |
+| Testes R3/decisão | `-k 'r3 or decisao'` no funcional | 7 passaram |
+| Unitário novo e integração | `tests/test_dados_tratamento.py` e `tests/test_dados_integracao.py` (sobre `data/processado` do HEAD, sem regenerar) | 48 passaram |
+| Mutação | cópia no scratchpad com `## 15. Truncar` renomeado para `## 15. Cortar` | o teste da linha 667 falha (AssertionError), como esperado |
+
+Observação: o `-k` do pytest filtra todos os arquivos juntos, então os dois arquivos de teste foram rodados em comando separado. Nada de código de produção alterado; nenhum achado novo.

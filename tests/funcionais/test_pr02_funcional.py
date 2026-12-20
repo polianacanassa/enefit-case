@@ -503,7 +503,7 @@ def test_requirements_lista_as_dependencias_usadas():
 
 
 # ======================================================================================================
-# Revisão 3 (decisão 14): truncagem em zero de `snowfall` e `total_precipitation` previstos.
+# Revisão 3 (decisão 15): truncagem em zero de `snowfall` e `total_precipitation` previstos.
 # As referências saem dos CSV brutos (pandas puro, sem importar as funções de tratamento). Memória: só as colunas
 # necessárias, e um único cálculo pesado por sessão (fixture `prec`).
 # ======================================================================================================
@@ -649,7 +649,7 @@ def test_r3_d_com_neve_e_contagem_de_inverno_permanecem(t, prec):
 
 
 @pula
-def test_r3_e_decisao_14_e_doc_batem_com_os_numeros_medidos(prec, t):
+def test_r3_e_decisao_15_e_doc_batem_com_os_numeros_medidos(prec, t):
     br = lambda v: f"{v:,}".replace(",", ".")
     b = prec["bruto"]
     n_s, n_p = int((b["snowfall"] < 0).sum()), int((b["total_precipitation"] < 0).sum())
@@ -664,4 +664,4 @@ def test_r3_e_decisao_14_e_doc_batem_com_os_numeros_medidos(prec, t):
             assert esperado in texto, esperado
     assert "−3,8e-6" in dec and "−1,5e-5" in dec
     assert round(b["snowfall"].min() * 1e6, 1) == -3.8 and round(b["total_precipitation"].min() * 1e5, 1) == -1.5
-    assert "## 14." in dec and "com_neve" in dec
+    assert "## 15. Truncar" in dec and "com_neve" in dec
