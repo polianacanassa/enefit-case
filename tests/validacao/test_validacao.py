@@ -196,3 +196,72 @@ def test_sem_preco_o_erro_em_euros_fica_nulo_e_o_formato_aceita():
     s = para_formato_saida(adicionar_erros(prever_lag(alvo, js, 168), precos))
     assert s["erro_eur"].isna().sum() > 0
     validar_formato(s)
+
+
+def test_data_alvo_usada_e_a_data_da_linha_que_deu_o_valor():
+    """Auditoria independente: acha a linha-fonte pelo valor (únicos, aleatórios) e compara a data."""
+    alvo = alvo_sintetico()
+    prev = prever_lag(alvo, [Janela("J", pd.Timestamp("2022-02-01"), pd.Timestamp("2022-02-03"))], 168)
+    achado = prev.merge(
+        alvo.rename(columns={"datetime": "dt_fonte", "target": "previsto_kwh"}),
+        on=["county", "is_business", "product_type", "is_consumption", "previsto_kwh"],
+    )
+    assert len(achado) == len(prev)
+    assert (achado["dt_fonte"].dt.normalize() == achado["data_alvo_usada"]).all()
+    assert (achado["datetime"] - achado["dt_fonte"] == pd.Timedelta(hours=168)).all()
+
+
+def test_formato_rejeita_linhas_fora_de_ordem():
+    s = saida_valida()
+    with pytest.raises(ValueError, match="fora de ordem"):
+        validar_formato(s.iloc[::-1].reset_index(drop=True))
+
+
+def test_preco_negativo_da_erro_em_euros_negativo_e_o_formato_aceita():
+    alvo = alvo_sintetico()
+    js = janelas_crescentes(["2022-01-20"], "2022-02-10")
+    p = precos_sinteticos(alvo)
+    p["preco_eur_mwh"] = -5.0
+    s = para_formato_saida(adicionar_erros(prever_lag(alvo, js, 168), p))
+    assert (s["erro_eur"] * s["erro_kwh"].abs() <= 0).all() and (s["erro_eur"] < 0).any()
+    validar_formato(s)
+
+
+def test_custo_sem_pico_exclui_a_hora_de_4000():
+    prev = pd.DataFrame({
+        "county": [0, 0], "is_business": [0, 0], "product_type": [1, 1], "is_consumption": [1, 1],
+        "datetime": pd.to_datetime(["2022-08-17 18:00", "2022-08-17 19:00"]), "janela": ["J", "J"],
+        "real_kwh": [100.0, 100.0], "previsto_kwh": [90.0, 90.0],
+    })
+    precos = pd.DataFrame({"datetime": prev["datetime"], "preco_eur_mwh": [4000.0, 100.0]})
+    g = calcular_metricas(adicionar_erros(prev, precos))["geral"].iloc[0]
+    assert g.erro_eur_total == pytest.approx(10 * 4000 / 1000 + 10 * 100 / 1000)
+    assert g.erro_eur_total_sem_pico == pytest.approx(10 * 100 / 1000)
+
+
+def test_leitura_rejeita_nulo_fora_da_troca_de_horario(tmp_path):
+    p = tmp_path / "train.csv"
+    p.write_text(
+        "county,is_business,product_type,target,is_consumption,datetime,data_block_id,row_id,prediction_unit_id\n"
+        "0,0,1,,0,2022-03-28 03:00:00,0,0,0\n"  # segunda-feira: não é dia de troca
+    )
+    with pytest.raises(ValueError, match="fora das 03h"):
+        ler_alvo(str(p))
+    p.write_text(
+        "county,is_business,product_type,target,is_consumption,datetime,data_block_id,row_id,prediction_unit_id\n"
+        "0,0,1,,0,2022-03-27 05:00:00,0,0,0\n"  # dia de troca, mas hora errada
+    )
+    with pytest.raises(ValueError, match="fora das 03h"):
+        ler_alvo(str(p))
+
+
+def test_rodar_registra_cobertura_e_janelas_vencidas():
+    from validacao.executar import rodar
+    alvo = alvo_sintetico()
+    js = janelas_crescentes(["2022-01-20", "2022-02-10"], "2022-02-28")
+    r = rodar(alvo, precos_sinteticos(alvo), js)
+    assert r["n_alvo_nas_janelas"] == sum(len(j.dias()) * 24 * 4 for j in js)
+    for lag, c in r["cobertura"].items():
+        assert c["n_previstas"] + c["n_sem_previsao"] == r["n_alvo_nas_janelas"]
+    assert set(r["janelas_vencidas"]) == {168, 48} and sum(r["janelas_vencidas"].values()) <= len(js)
+    assert r["melhor_lag_horas"] in (168, 48)
