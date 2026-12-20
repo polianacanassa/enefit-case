@@ -1,8 +1,11 @@
 """Testes do scripts/auditar_pr.py.
 
-Cada teste monta um repositório Git temporário com um PR completo e estraga uma
-coisa por vez. Os que usam `so_falha` provam que o auditor reprova por aquele motivo
-e só por ele; os demais conferem apenas que o PR reprova (ou aprova).
+Cada teste monta um repositório Git temporário com um PR e estraga uma coisa por vez.
+Os que usam `so_falha` provam que o auditor reprova por aquele motivo e só por ele; os
+demais conferem apenas que o PR reprova (ou aprova).
+
+O PR de teste segue o processo: commit 1 (tarefa + código), commit 2 (verificação),
+commit 3 (QA + uso de IA). A ordem vale por commit, não por data.
 """
 import csv
 import importlib.util
@@ -23,16 +26,16 @@ TESTES_OK = [sys.executable, "-c", "pass"]
 TESTES_FALHAM = [sys.executable, "-c", "raise SystemExit(1)"]
 CABECALHO = "data,frente,agente,modelo,esforco,tokens_entrada,tokens_saida,usd,fonte,notas"
 PR = "PR-07"
+PASTA = f"agentes/registro/{PR}"
+NOME_ORDEM = "Etapas e código na ordem do processo"
 
 
-def git(raiz, *args, data=None):
+def git(raiz, *args):
     env = {
         **os.environ,
         "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
         "GIT_COMMITTER_EMAIL": "t@t", "HOME": str(raiz),
     }
-    if data:
-        env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = data
     subprocess.run(["git", *args], cwd=raiz, check=True, capture_output=True, env=env)
 
 
@@ -42,46 +45,85 @@ def escrever(raiz, rel, texto):
     arq.write_text(texto, encoding="utf-8")
 
 
-def commitar(raiz, msg, data):
-    git(raiz, "add", "-A")
-    git(raiz, "commit", "-m", msg, data=data)
+def commitar(raiz, msg, arquivos=None):
+    for rel, texto in (arquivos or {}).items():
+        escrever(raiz, rel, texto)
+    git(raiz, "add", "-A", "-f")  # -f: também data/ e .env, como quem driblasse o .gitignore
+    git(raiz, "commit", "--allow-empty", "-m", msg)
 
 
 def veredito(v="APROVADO"):
     return f"# Etapa\n\nVeredito: {v}\n"
 
 
-def linha_uso(agente, frente=PR):
-    return f"2026-12-20,{frente},{agente},modelo,,1,,,estimado,\n"
+def uso(agentes, frente=PR):
+    linhas = "".join(f"2026-12-20,{frente},{a},modelo,,1,,,estimado,\n" for a in agentes)
+    return CABECALHO + "\n" + linhas
+
+
+AGENTES = ("programador", "verificador", "qa")
+
+
+def construir(
+    raiz,
+    *,
+    tarefa="# Tarefa\n\nUsa a hipótese H01.\n",
+    verificacao=None,
+    qa=None,
+    uso_ia=None,
+    codigo=None,  # arquivos do PR, no commit 1
+    base_arquivos=None,  # arquivos que já estão na base (main)
+    apagar=(),  # arquivos da base apagados no commit 1
+    codigo_na_verificacao=None,
+    depois_do_qa=None,
+    qa_antes_da_verificacao=False,
+    tudo_num_commit=False,
+):
+    """Monta o PR. Padrão: PR completo e aprovável."""
+    verificacao = veredito() if verificacao is None else verificacao
+    qa = veredito("APROVADO COM RESSALVAS") if qa is None else qa
+    uso_ia = uso(AGENTES) if uso_ia is None else uso_ia
+    git(raiz, "init", "-b", "main")
+    commitar(
+        raiz,
+        "base",
+        {
+            "README.md": "base\n",
+            "hipoteses/H01-teste.md": "# H01\n\nStatus: aprovada\n",
+            "hipoteses/H02-outra.md": "# H02\n\nStatus: proposta\n",
+            "src/modulo.py": "x = 1\n",
+            **(base_arquivos or {}),
+        },
+    )
+    git(raiz, "checkout", "-b", "pr")
+
+    for rel in apagar:
+        (raiz / rel).unlink()
+    arq_tarefa = {f"{PASTA}/tarefa.md": tarefa, "src/novo.py": "y = 1\n", **(codigo or {})}
+    arq_verif = {f"{PASTA}/verificacao.md": verificacao, **(codigo_na_verificacao or {})}
+    arq_qa = {f"{PASTA}/qa.md": qa}
+    if uso_ia is not False:
+        arq_qa["agentes/registro/uso_ia_execucoes.csv"] = uso_ia
+
+    if tudo_num_commit:
+        commitar(raiz, "tudo", {**arq_tarefa, **arq_verif, **arq_qa})
+    else:
+        commitar(raiz, "tarefa e código", arq_tarefa)
+        primeiro, segundo = (arq_qa, arq_verif) if qa_antes_da_verificacao else (arq_verif, arq_qa)
+        commitar(raiz, "etapa 2", primeiro)
+        commitar(raiz, "etapa 3", segundo)
+    if depois_do_qa:
+        commitar(raiz, "depois do QA", depois_do_qa)
+    return raiz
 
 
 @pytest.fixture
 def repo(tmp_path):
-    """PR completo e aprovável: 3 commits em ordem (tarefa, verificação, QA)."""
-    git(tmp_path, "init", "-b", "main")
-    escrever(tmp_path, "README.md", "base\n")
-    escrever(tmp_path, "hipoteses/H01-teste.md", "# H01\n\nStatus: aprovada\n")
-    escrever(tmp_path, "hipoteses/H02-outra.md", "# H02\n\nStatus: proposta\n")
-    commitar(tmp_path, "base", "2026-01-01T10:00:00")
-    git(tmp_path, "checkout", "-b", "pr")
-
-    pasta = f"agentes/registro/{PR}"
-    escrever(tmp_path, f"{pasta}/tarefa.md", "# Tarefa\n\nUsa a hipótese H01.\n")
-    commitar(tmp_path, "tarefa", "2026-01-02T10:00:00")
-    escrever(tmp_path, f"{pasta}/verificacao.md", veredito())
-    commitar(tmp_path, "verificacao", "2026-01-03T10:00:00")
-    escrever(tmp_path, f"{pasta}/qa.md", veredito("APROVADO COM RESSALVAS"))
-    escrever(
-        tmp_path,
-        "agentes/registro/uso_ia_execucoes.csv",
-        CABECALHO + "\n" + linha_uso("programador") + linha_uso("verificador") + linha_uso("qa"),
-    )
-    commitar(tmp_path, "qa e uso de IA", "2026-01-04T10:00:00")
-    return tmp_path
+    return construir(tmp_path)
 
 
-def rodar(raiz, testes=TESTES_OK):
-    checagens = auditar_pr.auditar(PR, raiz, "main", testes)
+def rodar(raiz, testes=TESTES_OK, base="main"):
+    checagens = auditar_pr.auditar(PR, raiz, base, testes)
     return {c.nome: c for c in checagens}, all(c.ok for c in checagens)
 
 
@@ -90,7 +132,10 @@ def so_falha(raiz, trecho, testes=TESTES_OK):
     por_nome, aprovado = rodar(raiz, testes)
     assert not aprovado
     falhas = [n for n, c in por_nome.items() if not c.ok]
-    assert len(falhas) == 1 and trecho in falhas[0], falhas
+    assert len(falhas) == 1 and trecho in falhas[0], {n: por_nome[n].detalhes for n in falhas}
+
+
+# --- aprovação e arquivos ausentes ------------------------------------------------------
 
 
 def test_pr_completo_aprova(repo):
@@ -98,28 +143,20 @@ def test_pr_completo_aprova(repo):
     assert aprovado, {n: c.detalhes for n, c in por_nome.items() if not c.ok}
 
 
-def test_sem_verificacao_reprova(repo):
-    (repo / f"agentes/registro/{PR}/verificacao.md").unlink()
+@pytest.mark.parametrize("arquivo", ["verificacao.md", "qa.md", "tarefa.md"])
+def test_etapa_ausente_reprova(repo, arquivo):
+    (repo / PASTA / arquivo).unlink()
     por_nome, aprovado = rodar(repo)
     assert not aprovado
     assert not por_nome["Arquivos de etapa (tarefa.md, verificacao.md, qa.md)"].ok
 
 
-def test_sem_qa_reprova(repo):
-    (repo / f"agentes/registro/{PR}/qa.md").unlink()
-    _, aprovado = rodar(repo)
-    assert not aprovado
-
-
-def test_sem_tarefa_reprova(repo):
-    (repo / f"agentes/registro/{PR}/tarefa.md").unlink()
-    _, aprovado = rodar(repo)
-    assert not aprovado
-
-
 def test_pasta_do_pr_inexistente_reprova(repo):
     checagens = auditar_pr.auditar("PR-99", repo, "main", TESTES_OK)
     assert not all(c.ok for c in checagens)
+
+
+# --- vereditos ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -134,107 +171,171 @@ def test_pasta_do_pr_inexistente_reprova(repo):
         "Veredito: APROVADO\n\nVeredito: REPROVADO\n",  # vereditos conflitantes
     ],
 )
-def test_veredito_ausente_ou_invalido_reprova(repo, conteudo):
-    (repo / f"agentes/registro/{PR}/verificacao.md").write_text(conteudo, encoding="utf-8")
-    so_falha(repo, "Vereditos")
+def test_veredito_ausente_ou_invalido_reprova(tmp_path, conteudo):
+    construir(tmp_path, verificacao=conteudo)
+    so_falha(tmp_path, "Vereditos")
 
 
-def test_veredito_reprovado_reprova(repo):
-    (repo / f"agentes/registro/{PR}/qa.md").write_text(veredito("REPROVADO"), encoding="utf-8")
-    so_falha(repo, "Vereditos")
+def test_veredito_reprovado_reprova(tmp_path):
+    construir(tmp_path, qa=veredito("REPROVADO"))
+    so_falha(tmp_path, "Vereditos")
 
 
-@pytest.mark.parametrize("agente", ["programador", "verificador", "qa"])
-def test_sem_linha_de_uso_de_ia_reprova(repo, agente):
-    csv_path = repo / "agentes/registro/uso_ia_execucoes.csv"
-    linhas = [l for l in csv_path.read_text(encoding="utf-8").splitlines() if f",{agente}," not in l]
-    csv_path.write_text("\n".join(linhas) + "\n", encoding="utf-8")
-    so_falha(repo, "uso de IA")
+def test_veredito_repetido_igual_vale(tmp_path):
+    construir(tmp_path, qa="Veredito: APROVADO\n\nVeredito: APROVADO\n")
+    _, aprovado = rodar(tmp_path)
+    assert aprovado
 
 
-def test_linha_de_uso_de_outra_frente_nao_vale(repo):
-    csv_path = repo / "agentes/registro/uso_ia_execucoes.csv"
-    csv_path.write_text(
-        CABECALHO + "\n" + "".join(linha_uso(a, "PR-08") for a in ("programador", "verificador", "qa")),
-        encoding="utf-8",
-    )
-    so_falha(repo, "uso de IA")
+# --- uso de IA ---------------------------------------------------------------------------
 
 
-def test_sem_csv_de_uso_de_ia_reprova(repo):
-    (repo / "agentes/registro/uso_ia_execucoes.csv").unlink()
-    so_falha(repo, "uso de IA")
+@pytest.mark.parametrize("faltante", AGENTES)
+def test_sem_linha_de_uso_de_ia_reprova(tmp_path, faltante):
+    construir(tmp_path, uso_ia=uso([a for a in AGENTES if a != faltante]))
+    so_falha(tmp_path, "uso de IA")
+
+
+def test_linha_de_uso_de_outra_frente_nao_vale(tmp_path):
+    construir(tmp_path, uso_ia=uso(AGENTES, frente="PR-08"))
+    so_falha(tmp_path, "uso de IA")
+
+
+def test_nome_de_agente_so_com_prefixo_nao_vale(tmp_path):
+    construir(tmp_path, uso_ia=uso(["programador-revisor", "verificador", "qa"]))
+    so_falha(tmp_path, "uso de IA")
+
+
+def test_agente_com_complemento_depois_de_espaco_vale(tmp_path):
+    construir(tmp_path, uso_ia=uso(["programador (sonnet)", "verificador", "qa"]))
+    _, aprovado = rodar(tmp_path)
+    assert aprovado
+
+
+def test_sem_csv_de_uso_de_ia_reprova(tmp_path):
+    construir(tmp_path, uso_ia=False)
+    so_falha(tmp_path, "uso de IA")
+
+
+# --- testes ------------------------------------------------------------------------------
 
 
 def test_testes_falhando_reprova(repo):
     so_falha(repo, "Testes", testes=TESTES_FALHAM)
 
 
+# --- data/ e .env no diff ----------------------------------------------------------------
+
+
 @pytest.mark.parametrize(
     "caminho",
     ["data/raw/enefit.zip", "data/extraido/train.csv", "data/previsão.csv", ".env", "app/.env", ".env.local"],
 )
-def test_dados_ou_env_no_diff_reprova(repo, caminho):
-    escrever(repo, caminho, "x\n")
-    git(repo, "add", "-f", caminho)  # força, como quem driblasse o .gitignore
-    git(repo, "commit", "-m", "erro", data="2026-01-05T10:00:00")
-    so_falha(repo, "data/")
+def test_dados_ou_env_no_diff_reprova(tmp_path, caminho):
+    construir(tmp_path, codigo={caminho: "x\n"})
+    so_falha(tmp_path, "data/")
 
 
-def test_pasta_data_dentro_de_modulo_nao_e_falso_positivo(repo):
-    escrever(repo, "src/enefit/data/carga.py", "x = 1\n")
-    commitar(repo, "modulo", "2026-01-05T10:00:00")
-    _, aprovado = rodar(repo)
+@pytest.mark.parametrize("caminho", [".env.example", "src/enefit/data/carga.py"])
+def test_arquivos_parecidos_mas_permitidos(tmp_path, caminho):
+    construir(tmp_path, codigo={caminho: "x\n"})
+    _, aprovado = rodar(tmp_path)
     assert aprovado
 
 
-def test_env_example_no_diff_e_permitido(repo):
-    escrever(repo, ".env.example", "KAGGLE_API_TOKEN=\n")
-    commitar(repo, "exemplo", "2026-01-05T10:00:00")
-    _, aprovado = rodar(repo)
-    assert aprovado
-
-
-def test_arquivo_em_data_alterado_sem_commit_reprova(repo):
+def test_arquivo_em_data_staged_sem_commit_reprova(repo):
     escrever(repo, "data/x.csv", "a\n")
-    git(repo, "add", "-f", "data/x.csv")  # staged, ainda sem commit
-    so_falha(repo, "data/")
+    git(repo, "add", "-f", "data/x.csv")
+    por_nome, _ = rodar(repo)
+    assert not por_nome["Diff sem data/ nem .env"].ok
 
 
-def test_hipotese_nao_aprovada_reprova(repo):
-    (repo / f"agentes/registro/{PR}/tarefa.md").write_text("Usa H02.\n", encoding="utf-8")
-    so_falha(repo, "Hipóteses")
+def test_arquivo_novo_em_data_fora_do_git_reprova(repo):
+    escrever(repo, "data/x.csv", "a\n")  # sem add; o .gitignore do projeto o esconderia
+    por_nome, _ = rodar(repo)
+    assert not por_nome["Diff sem data/ nem .env"].ok
 
 
-def test_hipotese_inexistente_reprova(repo):
-    (repo / f"agentes/registro/{PR}/tarefa.md").write_text("Usa H77.\n", encoding="utf-8")
-    so_falha(repo, "Hipóteses")
-
-
-def test_tarefa_sem_hipoteses_nao_reprova(repo):
-    (repo / f"agentes/registro/{PR}/tarefa.md").write_text("Sem hipótese.\n", encoding="utf-8")
-    _, aprovado = rodar(repo)
+def test_apagar_arquivo_versionado_em_data_nao_reprova(tmp_path):
+    construir(tmp_path, base_arquivos={"data/velho.csv": "a\n"}, apagar=["data/velho.csv"])
+    _, aprovado = rodar(tmp_path)
     assert aprovado
+
+
+# --- hipóteses ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "tarefa",
+    [
+        "Usa H02.\n",  # status proposta
+        "Usa H77.\n",  # inexistente
+        "Usa H100.\n",  # três dígitos também são conferidos
+        "Usa H03.\n",  # status na linha de baixo
+    ],
+)
+def test_hipotese_invalida_reprova(tmp_path, tarefa):
+    construir(tmp_path, tarefa=tarefa, base_arquivos={"hipoteses/H03-x.md": "# H03\n\nStatus:\naprovada\n"})
+    so_falha(tmp_path, "Hipóteses")
+
+
+def test_hipotese_de_tres_digitos_aprovada_vale(tmp_path):
+    construir(
+        tmp_path,
+        tarefa="Usa H100.\n",
+        base_arquivos={"hipoteses/H100-x.md": "# H100\n\nStatus: aprovada\n"},
+    )
+    _, aprovado = rodar(tmp_path)
+    assert aprovado
+
+
+def test_tarefa_sem_hipoteses_nao_reprova(tmp_path):
+    construir(tmp_path, tarefa="Sem hipótese.\n")
+    _, aprovado = rodar(tmp_path)
+    assert aprovado
+
+
+# --- ordem -------------------------------------------------------------------------------
 
 
 def test_qa_antes_da_verificacao_reprova(tmp_path):
-    git(tmp_path, "init", "-b", "main")
-    escrever(tmp_path, "README.md", "base\n")
-    commitar(tmp_path, "base", "2026-01-01T10:00:00")
-    git(tmp_path, "checkout", "-b", "pr")
-    pasta = f"agentes/registro/{PR}"
-    escrever(tmp_path, f"{pasta}/tarefa.md", "Tarefa.\n")
-    commitar(tmp_path, "tarefa", "2026-01-02T10:00:00")
-    escrever(tmp_path, f"{pasta}/qa.md", veredito())  # QA primeiro: fora de ordem
-    commitar(tmp_path, "qa", "2026-01-03T10:00:00")
-    escrever(tmp_path, f"{pasta}/verificacao.md", veredito())
-    escrever(
-        tmp_path,
-        "agentes/registro/uso_ia_execucoes.csv",
-        CABECALHO + "\n" + linha_uso("programador") + linha_uso("verificador") + linha_uso("qa"),
-    )
-    commitar(tmp_path, "verificacao", "2026-01-04T10:00:00")
+    construir(tmp_path, qa_antes_da_verificacao=True)
     so_falha(tmp_path, "ordem")
+
+
+def test_tudo_no_mesmo_commit_reprova(tmp_path):
+    construir(tmp_path, tudo_num_commit=True)
+    so_falha(tmp_path, "ordem")
+
+
+def test_codigo_alterado_depois_do_qa_reprova(tmp_path):
+    construir(tmp_path, depois_do_qa={"src/novo.py": "y = 2\n"})
+    so_falha(tmp_path, "ordem")
+
+
+def test_codigo_no_mesmo_commit_da_verificacao_reprova(tmp_path):
+    construir(tmp_path, codigo_na_verificacao={"src/novo.py": "y = 2\n"})
+    so_falha(tmp_path, "ordem")
+
+
+def test_codigo_alterado_sem_commit_reprova(repo):
+    escrever(repo, "src/novo.py", "y = 3\n")  # alteração solta depois da verificação
+    so_falha(repo, "ordem")
+
+
+def test_registro_e_testes_do_qa_depois_da_verificacao_sao_permitidos(tmp_path):
+    construir(
+        tmp_path,
+        depois_do_qa={
+            f"{PASTA}/relatorio.md": "relatório\n",
+            "tests/funcionais/test_x.py": "def test_x():\n    pass\n",
+        },
+    )
+    _, aprovado = rodar(tmp_path)
+    assert aprovado
+
+
+# --- base --------------------------------------------------------------------------------
 
 
 def test_base_que_parece_opcao_do_git_e_recusada(repo):
@@ -244,22 +345,22 @@ def test_base_que_parece_opcao_do_git_e_recusada(repo):
     assert not saida.exists()
 
 
+def test_base_inexistente_reprova(repo):
+    checagens = auditar_pr.auditar(PR, repo, "branch-que-nao-existe", TESTES_OK)
+    assert not all(c.ok for c in checagens)
+
+
 def test_raiz_relativa_funciona(repo, monkeypatch):
     monkeypatch.chdir(repo.parent)
     checagens = auditar_pr.auditar(PR, Path(repo.name), "main", TESTES_OK)
     assert all(c.ok for c in checagens)
 
 
-def test_base_inexistente_reprova(repo):
-    checagens = auditar_pr.auditar(PR, repo, "branch-que-nao-existe", TESTES_OK)
-    assert not all(c.ok for c in checagens)
-
-
-# --- relatório e linha de comando -------------------------------------------------------
+# --- relatório e linha de comando --------------------------------------------------------
 
 
 def test_relatorio_lista_o_que_faltou(repo):
-    (repo / f"agentes/registro/{PR}/verificacao.md").unlink()
+    (repo / PASTA / "verificacao.md").unlink()
     relatorio, aprovado = auditar_pr.montar_relatorio(PR, auditar_pr.auditar(PR, repo, "main", TESTES_OK))
     assert not aprovado
     assert "REPROVADO PELO PROCESSO" in relatorio
@@ -271,12 +372,12 @@ def test_cli_codigo_de_saida(repo, capsys):
     assert auditar_pr.main([PR, *base]) == 0
     assert "APROVADO PELO PROCESSO" in capsys.readouterr().out
 
-    (repo / f"agentes/registro/{PR}/qa.md").unlink()
+    (repo / PASTA / "qa.md").unlink()
     assert auditar_pr.main([PR, *base]) == 1
     assert "REPROVADO PELO PROCESSO" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("nome", ["../etc", "PR-1", "pr-01", "PR-01/../x", ""])
-def test_nome_de_pr_invalido_e_recusado(nome, capsys):
-    assert auditar_pr.main([nome]) == 2
+def test_nome_de_pr_invalido_e_recusado_com_codigo_1(nome, capsys):
+    assert auditar_pr.main([nome]) == 1
     assert "inválido" in capsys.readouterr().err

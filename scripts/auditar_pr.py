@@ -6,7 +6,8 @@ Uso: python scripts/auditar_pr.py PR-NN [--base main] [--raiz .] [--comando-test
 Checagens (todas rodam, mesmo que uma falhe, para o relatório listar tudo o que faltou):
   1. tarefa.md, verificacao.md e qa.md existem em agentes/registro/PR-NN/;
   2. verificacao.md e qa.md têm um veredito válido (e nenhum é REPROVADO);
-  3. as etapas foram feitas na ordem do processo (tarefa, verificação, QA);
+  3. as etapas foram feitas na ordem do processo: tarefa, código do PR, verificação, QA, cada
+     uma num commit posterior ao da anterior (código alterado depois da verificação reprova);
   4. os testes passam no estado atual da branch;
   5. o diff contra a base não traz data/ nem .env;
   6. as hipóteses citadas na tarefa existem e estão com status "aprovada";
@@ -35,8 +36,12 @@ PADRAO_PR = re.compile(r"PR-\d{2,}")
 PADRAO_VEREDITO = re.compile(
     r"^Veredito:[ \t]*(APROVADO COM RESSALVAS|APROVADO|REPROVADO)[ \t]*$", re.MULTILINE
 )
-PADRAO_HIPOTESE = re.compile(r"\bH\d{2}\b")
-PADRAO_STATUS = re.compile(r"^Status:\s*(\S+)", re.MULTILINE)
+PADRAO_HIPOTESE = re.compile(r"\bH\d{2,}\b")
+PADRAO_STATUS = re.compile(r"^Status:[ \t]*(\S+)", re.MULTILINE)
+
+# Fora do "código do PR" para a ordem das etapas: o registro do processo e os testes do QA
+# são produzidos depois da verificação por desenho.
+PREFIXOS_FORA_DO_CODIGO = ("agentes/registro/", "tests/funcionais/")
 
 COMANDO_TESTES_PADRAO = [sys.executable, "-m", "pytest", "-q"]
 
@@ -94,21 +99,56 @@ def checar_vereditos(pasta: Path) -> Checagem:
 # --- 3. ordem ------------------------------------------------------------------------
 
 
-def momento_da_etapa(raiz: Path, arquivo: Path) -> float:
-    """Instante em que o arquivo entrou no Git; sem histórico, o mtime."""
-    r = _git(raiz, "log", "--diff-filter=A", "--format=%ct", "--", str(arquivo))
-    tempos = [int(x) for x in r.stdout.split()] if r.returncode == 0 else []
-    return float(min(tempos)) if tempos else arquivo.stat().st_mtime
+def posicoes_dos_commits(raiz: Path, base: str) -> dict[str, int] | None:
+    """Posição (1, 2, ...) de cada commit da branch, do mais antigo ao mais novo."""
+    r = _git(raiz, "rev-list", "--reverse", "--topo-order", f"{base}..HEAD", "--")
+    if r.returncode != 0:
+        return None
+    return {h: i for i, h in enumerate(r.stdout.split(), start=1)}
 
 
-def checar_ordem(raiz: Path, pasta: Path) -> Checagem:
-    presentes = [f for f in ETAPAS if (pasta / f).is_file()]
-    tempos = {f: momento_da_etapa(raiz, pasta / f) for f in presentes}
-    detalhes = []
-    for antes, depois in zip(presentes, presentes[1:]):
-        if tempos[depois] < tempos[antes]:
-            detalhes.append(f"{depois} é anterior a {antes}, fora da ordem do processo")
-    return Checagem("Etapas na ordem do processo", not detalhes, detalhes)
+def posicao_do_arquivo(raiz: Path, caminho: str, pos: dict[str, int]) -> int:
+    """Posição do último commit que alterou o arquivo.
+
+    0 = igual à base. Alteração não commitada ou arquivo novo fora do Git vale como
+    posterior a todos os commits (len(pos) + 1): ordem não comprovada não aprova.
+    """
+    sujo = _git(raiz, "status", "--porcelain", "--", caminho)
+    if sujo.returncode != 0 or sujo.stdout.strip():
+        return len(pos) + 1
+    r = _git(raiz, "log", "-1", "--format=%H", "--", caminho)
+    ultimo = r.stdout.strip()
+    return pos.get(ultimo, 0) if ultimo else len(pos) + 1
+
+
+def checar_ordem(raiz: Path, pasta: Path, base: str) -> Checagem:
+    nome = "Etapas e código na ordem do processo"
+    if base.startswith("-"):
+        return Checagem(nome, False, [f"base inválida: {base!r}"])
+    pos = posicoes_dos_commits(raiz, base)
+    if pos is None:
+        return Checagem(nome, False, [f"não consegui listar os commits de {base}..HEAD"])
+    alterados, erro = arquivos_alterados(raiz, base)
+    if erro:
+        return Checagem(nome, False, [erro])
+
+    ordem = []  # (rótulo, posição) na ordem esperada
+    if (pasta / "tarefa.md").is_file():
+        ordem.append(("tarefa.md", posicao_do_arquivo(raiz, str((pasta / "tarefa.md").relative_to(raiz)), pos)))
+    codigo = [a for a in alterados if not a.startswith(PREFIXOS_FORA_DO_CODIGO)]
+    if codigo:
+        ordem.append(("código do PR", max(posicao_do_arquivo(raiz, a, pos) for a in codigo)))
+    for f in ("verificacao.md", "qa.md"):
+        if (pasta / f).is_file():
+            ordem.append((f, posicao_do_arquivo(raiz, str((pasta / f).relative_to(raiz)), pos)))
+
+    detalhes = [
+        f"{depois} não vem depois de {antes} (mesmo commit ou ordem invertida)"
+        for (antes, p_antes), (depois, p_depois) in zip(ordem, ordem[1:])
+        # A tarefa pode nascer junto com o código; daí em diante, cada etapa num commit novo.
+        if p_depois < p_antes or (p_depois == p_antes and antes != "tarefa.md")
+    ]
+    return Checagem(nome, not detalhes, detalhes)
 
 
 # --- 4. testes -----------------------------------------------------------------------
@@ -140,17 +180,34 @@ def proibido(caminho: str) -> bool:
     return na_pasta_data or nome == ".env" or (nome.startswith(".env.") and nome != ".env.example")
 
 
+def arquivos_alterados(raiz: Path, base: str) -> tuple[set[str], str | None]:
+    """Arquivos alterados em relação à base: commits, alterações não commitadas e novos.
+
+    Arquivos apagados ficam de fora (apagar dado versionado é a limpeza desejada).
+    Retorna (arquivos, mensagem de erro).
+    """
+    if base.startswith("-"):  # viraria opção do git
+        return set(), f"base inválida: {base!r}"
+    comandos = (
+        ("diff", "--name-only", "-z", "--diff-filter=d", f"{base}...HEAD", "--"),  # commits
+        ("diff", "--name-only", "-z", "--diff-filter=d", "HEAD", "--"),  # não commitado
+        ("ls-files", "--others", "--exclude-standard", "-z"),  # novos, fora do Git
+    )
+    arquivos: set[str] = set()
+    for cmd in comandos:
+        # -z: caminhos crus, separados por NUL (sem aspas nem escapes em nomes com acento).
+        r = _git(raiz, *cmd)
+        if r.returncode != 0:
+            return set(), f"git {' '.join(cmd[:2])} falhou: {r.stderr.strip()}"
+        arquivos.update(a for a in r.stdout.split("\0") if a)
+    return arquivos, None
+
+
 def checar_diff(raiz: Path, base: str) -> Checagem:
     nome = "Diff sem data/ nem .env"
-    if base.startswith("-"):  # evitaria virar opção do git
-        return Checagem(nome, False, [f"base inválida: {base!r}"])
-    arquivos: set[str] = set()
-    for refs in ([f"{base}...HEAD"], ["HEAD"]):  # commits da branch; alterações não commitadas
-        # -z: caminhos crus, separados por NUL (sem aspas nem escapes em nomes com acento).
-        r = _git(raiz, "diff", "--name-only", "-z", *refs, "--")
-        if r.returncode != 0:
-            return Checagem(nome, False, [f"git diff {refs[0]} falhou: {r.stderr.strip()}"])
-        arquivos.update(a for a in r.stdout.split("\0") if a)
+    arquivos, erro = arquivos_alterados(raiz, base)
+    if erro:
+        return Checagem(nome, False, [erro])
     achados = sorted(a for a in arquivos if proibido(a))
     return Checagem(nome, not achados, [f"no diff: {a}" for a in achados])
 
@@ -192,9 +249,11 @@ def checar_uso_ia(raiz: Path, pr: str, pasta: Path) -> Checagem:
     with csv_path.open(encoding="utf-8", newline="") as f:
         linhas = [l for l in csv.DictReader(f) if (l.get("frente") or "").strip() == pr]
     registrados = {(l.get("agente") or "").strip().lower() for l in linhas}
-    # "programador" casa com "programador (sonnet)", por exemplo.
+    # Nome exato, ou nome seguido de espaço ("programador (sonnet)"); "programador-revisor" não vale.
     faltando = [
-        a for a in agentes_que_rodaram(pasta) if not any(r.startswith(a) for r in registrados)
+        a
+        for a in agentes_que_rodaram(pasta)
+        if not any(r == a or r.startswith(a + " ") for r in registrados)
     ]
     return Checagem(nome, not faltando, [f"sem linha para o agente {a}" for a in faltando])
 
@@ -213,7 +272,7 @@ def auditar(
     return [
         checar_arquivos(pasta),
         checar_vereditos(pasta),
-        checar_ordem(raiz, pasta),
+        checar_ordem(raiz, pasta, base),
         checar_testes(raiz, comando_testes or COMANDO_TESTES_PADRAO),
         checar_diff(raiz, base),
         checar_hipoteses(raiz, pasta),
@@ -252,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
     # O nome vira caminho de pasta: só o formato PR-NN, sem "../".
     if not PADRAO_PR.fullmatch(args.pr):
         print(f"PR inválido: {args.pr!r}. Use o formato PR-NN.", file=sys.stderr)
-        return 2
+        return 1
     raiz = Path(args.raiz) if args.raiz else Path(__file__).resolve().parent.parent
     comando = shlex.split(args.comando_testes) if args.comando_testes else None
 
