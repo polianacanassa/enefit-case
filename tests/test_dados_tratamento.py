@@ -131,18 +131,17 @@ def test_previsao_trunca_neve_e_precipitacao_negativas_em_zero_e_nao_mexe_nos_po
     assert c["negativos_truncados_em_zero"]["snowfall"] == 2 and c["negativos_truncados_em_zero"]["total_precipitation"] == 2
 
 
-def test_media_por_condado_da_neve_prevista_nao_fica_negativa_depois_da_truncagem():
-    # duas estações do mesmo condado: uma com ruído negativo; sem truncar, a média por condado seria negativa
+def test_media_por_condado_da_neve_prevista_so_fica_correta_se_a_truncagem_vem_antes_da_media():
+    # duas estações do mesmo condado com -1 e 3: truncando ANTES a média é (0 + 3) / 2 = 1,5; truncando depois seria 1,0
     est = pd.DataFrame({"county_name": ["A", "A"], "longitude": [24.7, 24.8], "latitude": [58.5, 58.5], "county": [0.0, 0.0]})
     a = _prev("2022-01-09 02:00", pd.date_range("2022-01-10", periods=2, freq="h"), lat=58.5, lon=24.7)
     b = _prev("2022-01-09 02:00", pd.date_range("2022-01-10", periods=2, freq="h"), lat=58.5, lon=24.8)
-    a["snowfall"], b["snowfall"] = -3.8e-6, 0.0
+    a["snowfall"], b["snowfall"] = -1.0, 3.0
     saida, _ = tratamento.tratar_previsao(pd.concat([a, b], ignore_index=True), clima.mapa_estacao_condado(est))
     c = clima.clima_por_condado(saida, ["origin_datetime", "hours_ahead", "forecast_datetime"], ["snowfall"],
                                 ["origin_datetime", "forecast_datetime"])
+    assert (c.loc[c.county == 0, "snowfall"] == 1.5).all()
     assert (c["snowfall"] >= 0).all()
-
-
 def test_previsao_hora_repetida_do_outono_e_mantida_e_sinalizada():
     horas = ["2022-10-31 02:00", "2022-10-31 03:00", "2022-10-31 03:00", "2022-10-31 04:00"]
     p = _prev("2022-10-30 02:00", horas)

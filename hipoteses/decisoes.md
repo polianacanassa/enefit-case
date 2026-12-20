@@ -116,9 +116,9 @@ Estas decisões são da revisão humana no portão. As mudanças de código que 
 
 **Evidência (reproduzível):** `tests/test_dados_integracao.py::test_truncar_a_neve_prevista_nao_muda_com_neve_e_o_desvio_e_minimo` recalcula a neve a partir do CSV bruto com e sem a truncagem.
 
-- Valores truncados: 36.466 de `snowfall` (mínimo −3,8e-6 m) e 79.808 de `total_precipitation` (mínimo −1,5e-5 m), de 3.424.512 linhas. O histórico não tem nenhum negativo.
+- Valores truncados: 36.466 de `snowfall` (mínimo −3,8e-6 m) e 79.808 de `total_precipitation` (mínimo −1,5e-5 m), de 3.424.512 linhas. O histórico não tem negativo em `snowfall`, `rain` nem nas radiações (`temperature` e `dewpoint` têm negativos físicos, e não são tocados).
 - Desvio no atributo: o valor contínuo muda em 2.815 dos 10.192 condado-dias, no máximo 0,0023 cm (limite do teste: 0,003 cm). Os 180 negativos somem.
-- **`com_neve` não muda em nenhum dos 10.192 condado-dias** (49,4% de nov–mar antes e depois). Como o limiar é 1 cm, o resultado da H04 (razão 3,97 e ganho de 5,39%) não é afetado pelo atributo binário.
+- **`com_neve` não muda em nenhum dos 10.192 condado-dias** (49,4% de nov–mar antes e depois). Como o limiar é 1 cm, o atributo binário calculado pelo pipeline não muda. A H04 usou a própria definição de neve, com outro corte de horário (10h local no inverno), então "o resultado da H04 não é afetado" é uma inferência, que o PR-04 confirma rodando o modelo com e sem a truncagem.
 
 **Ressalvas:**
 

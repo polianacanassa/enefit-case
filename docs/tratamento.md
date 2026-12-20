@@ -46,7 +46,9 @@ primavera. A conta deste PR, por tabela:
   a da previsão, (estação, `origin_datetime`, `hours_ahead`).
 - **Como juntar ao alvo por hora local:** use só `hora_repetida` = False. O alvo dessa hora é nulo e foi descartado
   (decisão 3), então nenhuma linha de treino fica sem par. Nas tabelas por condado vale o mesmo: `historico_condado`
-  e `previsao_condado` têm a coluna `hora_repetida`, e sem ela a junção por condado e hora duplicaria linhas (o histórico por condado
+  e `previsao_condado` têm a coluna `hora_repetida`, e sem ela a junção por condado e hora duplicaria linhas. **Atenção nos lags do PR-04:**
+  o filtro vale para junções na mesma hora; nos lags de 48 h e 168 h, a hora repetida deixa 264 linhas do alvo sem par (com o filtro) ou
+  duplicadas (sem ele), então o PR-04 precisa tratar a hora repetida do lag explicitamente (o histórico por condado
   tem `ocorrencia` na chave; a previsão por condado se distingue por `hours_ahead`).
 - **Primavera:** nada a descartar; as horas ausentes na tabela tratada são as duas 03:00 locais (`contagens.json`).
 - **Neve:** nos dias de troca, `horas_previsao` registra as horas que entraram (23 na primavera, 25 no outono: 32 condado-dias
@@ -65,7 +67,7 @@ primavera. A conta deste PR, por tabela:
   Nos outros 296 ela erra: nos 292 dias de horário padrão traz a hora 22 (que é D-1 23:00) e perde a 46 (D 23:00); nos 2 dias de
   primavera só traz a hora 22 de D-1; nos 2 de outono só perde a 46. Por estação são 294 linhas a mais e 294 a menos (294 × 112 = 32.928
   linhas de cada tipo na tabela por estação). A seleção da rodada usa a data de `forecast_datetime`, que bate 100% com o `data_block_id`.
-  A verificação independente citou 292 dias: é o número só dos dias de horário padrão.
+  A primeira verificação independente (`agentes/registro/PR-02/verificacao.md`, achado 4 da revisão 1) citou 294 dias e a segunda, 292; 292 é só o número dos dias de horário padrão.
 
 ## Decisões aplicadas
 
@@ -84,8 +86,8 @@ primavera. A conta deste PR, por tabela:
   (o arquivo traz 58,49999; sem arredondar só 13 das 49 estações mapeadas casam com as coordenadas do histórico, e arredondando casam as 49). 49 de 112 estações têm condado; 63 não
   entram na média de nenhum condado (1.926.288 linhas da previsão e 962.323 do histórico sem condado). O **condado 12**
   não tem estação: recebe a média nacional das 112 estações, marcada em `media_nacional`. A fonte dessa regra é o desenho da H03
-  ("condado 12 recebe a média nacional em todas as versões") e a H04 ("condado 12 usa a média nacional de temperatura e de neve
-  observada"). A frase "sem média nacional" da decisão 7 recusa a média nacional como atributo **adicional** de todos os condados
+  (`hipoteses/resultados/H03-cobertura-espacial-clima.md`, linhas 9 e 23: o condado 12 recebe a média nacional em todas as versões)
+  e a H04 (`H04-neve-paineis.md`, linha 52: usa a média nacional de temperatura e de neve observada). A frase "sem média nacional" da decisão 7 recusa a média nacional como atributo **adicional** de todos os condados
   (versão C da H03, +2,24%, abaixo do limite); não proíbe o preenchimento do 12, que não tem outro clima.
 - **Capacidade e radiação (decisões 4 e 5).** Nada a tratar aqui: `installed_capacity` e `eic_count` seguem em `cliente`
   (foto de D-2) e a radiação prevista segue em `previsao`; os atributos saem no PR-04.
@@ -163,12 +165,17 @@ Esses testes leem os Parquet gravados, e por isso `test_a_saida_gravada_e_do_cod
 3. A correção está em `tratar_previsao` (`COLUNAS_TRUNCADAS_EM_ZERO`). O teste do QA ficou **verde sem ser alterado**.
 4. A justificativa virou teste: `test_truncar_a_neve_prevista_nao_muda_com_neve_e_o_desvio_e_minimo` recalcula, a partir do CSV bruto,
    a neve com e sem a truncagem e exige os 180 negativos antes, zero depois, nenhum `com_neve` diferente e desvio máximo abaixo de
-   0,003 cm. Se os dados ou o tratamento mudarem, esse teste falha e a decisão precisa ser revista.
-5. Testes unitários cobrem a truncagem das duas colunas e a média por condado depois dela.
+   0,003 cm. Ele refaz a truncagem por conta própria (não chama `tratar_previsao`): **prova o efeito da decisão nos dados reais, não que o
+   código a aplica**. Se os dados mudarem, ele falha e a decisão precisa ser revista.
+5. Quem garante que o código aplica a truncagem, e antes da média por condado, são os testes unitários
+   `test_previsao_trunca_neve_e_precipitacao_negativas_em_zero_e_nao_mexe_nos_positivos` e
+   `test_media_por_condado_da_neve_prevista_so_fica_correta_se_a_truncagem_vem_antes_da_media`, mais o `test_neve_acumulada_nao_e_negativa`
+   do QA (sobre a saída gravada) e o teste do `sha256` (saída gravada por outro código). A verificação confirmou por mutação que o teste
+   de evidência sozinho não pega a remoção da truncagem; os outros pegam.
 
 ## Pendências para o portão
 
-O PR segue duas leituras que a tabela de disponibilidade do `CLAUDE.md` não diz com estas palavras. Nenhuma foi escrita no
+O PR segue três leituras que a tabela de disponibilidade do `CLAUDE.md` não diz com estas palavras. Nenhuma foi escrita no
 `CLAUDE.md` (é o documento de regras do projeto; a mudança é do portão):
 
 1. **Histórico pelo `data_block_id` (decidido na revisão deste PR).** O corte é o rótulo de D-1 10h, que é 09h local no inverno. Texto
@@ -177,6 +184,15 @@ O PR segue duas leituras que a tabela de disponibilidade do `CLAUDE.md` não diz
 2. **`hours_ahead` do dia D.** Texto sugerido para a linha da previsão: "o dia D cai em `hours_ahead` 22–45 no verão e 23–46 no horário
    padrão; selecione pela data de `forecast_datetime`".
 3. **Preços e gás: "D-1" = preço do dia D-1, publicado em D-2.** Não foi conferido contra a publicação real do mercado.
+
+Interpretações de decisões que também pedem confirmação do portão (apontadas na verificação):
+
+4. **Condado 12 com média nacional:** a decisão 7 diz "sem média nacional"; este PR a lê como recusa da média nacional como atributo
+   adicional (versão C da H03), e mantém o preenchimento do condado 12, que vem do desenho da H03 e da H04.
+5. **Truncagem em zero de `snowfall` e `total_precipitation` previstos (decisão 14):** por analogia com a H13; a H04 foi medida sem ela.
+
+Limites conhecidos (sem ação neste PR): o `sha256` do código cobre só `src/dados/*.py`, não os dados de entrada nem as versões das
+bibliotecas; e a faixa 22–45 de `hours_ahead` do `CLAUDE.md` segue sem alteração.
 
 ## Fora do escopo
 

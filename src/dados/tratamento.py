@@ -125,7 +125,7 @@ def tratar_previsao(previsao: pd.DataFrame, mapa: pd.DataFrame) -> tuple[pd.Data
       `surface_solar_radiation_downwards`). Os 2 valores nulos da radiação não são imputados.
     - Decisão 14 (QA do PR-02): `snowfall` e `total_precipitation` previstos, também com ruído numérico negativo
       (mínimos de −3,8e-6 e −1,5e-5 m), truncados em zero antes da média por condado, no mesmo padrão da radiação.
-      O histórico não tem valores negativos. Nenhum `com_neve` muda com a truncagem (docs/tratamento.md).
+      O histórico não tem negativos nessas colunas (nem em `rain` nem nas radiações). Nenhum `com_neve` muda com a truncagem (docs/tratamento.md).
     - Chaves repetidas: dentro de uma rodada (`origin_datetime`), a hora local repetida do outono aparece duas
       vezes com valores diferentes (`hours_ahead` distintos, mesmo `forecast_datetime`). São instantes distintos,
       então nenhuma linha é descartada: ficam com `hora_repetida` = True e `ocorrencia` 1 e 2. A chave única
