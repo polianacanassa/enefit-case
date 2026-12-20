@@ -8,20 +8,41 @@ import pandas as pd
 
 from enefit.tratamento_precos import alinhar_precos_hora_local
 
+from .fuso import rotulo_para_local
+
 COLUNAS_RADIACAO_PREVISTA = ["direct_solar_radiation", "surface_solar_radiation_downwards"]
-FUSO_ROTULO_HISTORICO = "Etc/GMT-3"  # UTC+3 fixo (a sigla do tz database tem o sinal invertido)
-FUSO_LOCAL = "Europe/Tallinn"
+
+
+def _ultimo_domingo(ano: int, mes: int) -> pd.Timestamp:
+    ultimo = pd.Timestamp(year=ano, month=mes, day=31 if mes in (3, 10) else 30)
+    return (ultimo - pd.Timedelta(days=(ultimo.day_of_week + 1) % 7)).normalize()
+
+
+def _e_dia_de_troca(dia: pd.Timestamp) -> bool:
+    """Último domingo de março ou de outubro (troca de horário da UE)."""
+    return dia.month in (3, 10) and dia.normalize() == _ultimo_domingo(dia.year, dia.month)
+
+
+def _marcar_hora_repetida(df: pd.DataFrame, chave: list[str], ordem: str) -> pd.DataFrame:
+    """Acrescenta `ocorrencia` (1, 2) e `hora_repetida` às linhas que repetem a chave local (hora repetida do outono).
+
+    A ordem é a do instante real (`ordem`), então `ocorrencia` 1 é a primeira vez que o relógio marca aquela hora.
+    """
+    df["ocorrencia"] = (df.sort_values(ordem).groupby(chave).cumcount() + 1).astype("int8")
+    df["hora_repetida"] = df.groupby(chave)["ocorrencia"].transform("size") > 1
+    return df
 
 
 def tratar_alvo(alvo: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """H02: descarta os `target` nulos, que só existem às 03:00 dos quatro dias de troca de horário.
 
-    Falha se houver nulo em outra hora (os dados teriam mudado e o descarte deixaria de ser a troca de horário).
+    Falha se houver nulo fora das 03:00 ou em dia que não seja o último domingo de março ou de outubro (os dados
+    teriam mudado e o descarte deixaria de ser a troca de horário).
     """
     nulos = alvo[alvo["target"].isna()]
-    fora = nulos[nulos["datetime"].dt.hour != 3]
+    fora = nulos[(nulos["datetime"].dt.hour != 3) | ~nulos["datetime"].dt.normalize().map(_e_dia_de_troca).astype(bool)]
     if len(fora):
-        raise ValueError(f"{len(fora)} alvos nulos fora das 03:00; não são a troca de horário")
+        raise ValueError(f"{len(fora)} alvos nulos fora das 03:00 de um dia de troca de horário")
     if alvo.duplicated(["prediction_unit_id", "is_consumption", "datetime"]).any():
         raise ValueError("chave (prediction_unit_id, is_consumption, datetime) duplicada no alvo")
     por_dia = nulos["datetime"].dt.strftime("%Y-%m-%d").value_counts().sort_index().to_dict()
@@ -66,29 +87,30 @@ def tratar_historico(historico: pd.DataFrame, mapa: pd.DataFrame) -> tuple[pd.Da
 
     - `datetime_rotulo` guarda o rótulo original; `datetime` passa a ser a hora local (sem fuso no valor).
     - No horário padrão (UTC+2) a hora local é o rótulo menos 1 h; no verão (UTC+3) é igual ao rótulo.
-    - Linhas que repetem (estação, hora) são descartadas por inteiro: as 448 da hora repetida do outono
-      (2 por estação e por troca) e as 4 duplicadas já no CSV bruto (2022-11-12 15:00, valores diferentes).
-      Na primavera a hora local 03:00 não existe e fica sem linha.
+    - Hora repetida do outono: os rótulos 03:00 e 04:00 (UTC+3) são instantes distintos e viram a mesma 03:00 local.
+      Nenhuma é descartada (decisão 1: a escolha B "não descarta nenhum registro"). As duas ficam com
+      `hora_repetida` = True e `ocorrencia` 1 e 2; a chave única é (estação, `datetime`, `ocorrencia`). Quem junta
+      com o alvo por hora local deve usar só `hora_repetida` = False (o alvo dessa hora é nulo e foi descartado).
+    - Na primavera a hora local 03:00 não existe e fica sem linha.
+    - Única exceção, que não é troca de horário: as linhas repetidas já no CSV bruto (mesmo rótulo e estação, valores
+      diferentes) são descartadas por inteiro, porque não há critério para escolher uma delas.
     """
     from . import clima
 
     n = len(historico)
     h = historico.rename(columns={"datetime": "datetime_rotulo"}).copy()
-    chave_bruta = ["datetime_rotulo", "latitude", "longitude"]
-    dup_bruta = h.duplicated(chave_bruta, keep=False)
-    h["datetime"] = (h["datetime_rotulo"].dt.tz_localize(FUSO_ROTULO_HISTORICO)
-                     .dt.tz_convert(FUSO_LOCAL).dt.tz_localize(None))
+    dup_bruta = h.duplicated(["datetime_rotulo", "latitude", "longitude"], keep=False)
+    h["datetime"] = rotulo_para_local(h["datetime_rotulo"])
     deslocadas = int((h["datetime"] != h["datetime_rotulo"]).sum())
-    dup_local = h.duplicated(["datetime", "latitude", "longitude"], keep=False)
-    dup_outono = dup_local & ~dup_bruta
-    h = h[~dup_local].reset_index(drop=True)
+    h = h[~dup_bruta].reset_index(drop=True)
+    h = _marcar_hora_repetida(h, ["latitude", "longitude", "datetime"], "datetime_rotulo")
     grade = pd.date_range(h["datetime"].min(), h["datetime"].max(), freq="h")
     ausentes = grade.difference(pd.DatetimeIndex(h["datetime"].unique()))
     h = clima.anexar_condado(h, mapa)
     contagens = {"linhas_entrada": n, "linhas_deslocadas_pela_conversao": deslocadas,
                  "pct_deslocadas": round(100 * deslocadas / n, 1),
                  "linhas_duplicadas_no_csv_bruto_descartadas": int(dup_bruta.sum()),
-                 "linhas_hora_repetida_outono_descartadas": int(dup_outono.sum()),
+                 "linhas_hora_repetida_outono_mantidas": int(h["hora_repetida"].sum()),
                  "horas_locais_ausentes": [str(x) for x in ausentes], "linhas_saida": len(h)}
     return h, contagens
 
@@ -98,9 +120,10 @@ def tratar_previsao(previsao: pd.DataFrame, mapa: pd.DataFrame) -> tuple[pd.Data
 
     - H13: radiação prevista negativa truncada em zero (`direct_solar_radiation` e
       `surface_solar_radiation_downwards`). Os 2 valores nulos da radiação não são imputados.
-    - Chaves duplicadas: dentro de uma rodada (`origin_datetime`), a hora local repetida do outono aparece duas
-      vezes com valores diferentes (`hours_ahead` distintos, mesmo `forecast_datetime`). Descartadas por
-      inteiro, como no histórico e no alvo (o alvo é nulo nessa hora).
+    - Chaves repetidas: dentro de uma rodada (`origin_datetime`), a hora local repetida do outono aparece duas
+      vezes com valores diferentes (`hours_ahead` distintos, mesmo `forecast_datetime`). São instantes distintos,
+      então nenhuma linha é descartada: ficam com `hora_repetida` = True e `ocorrencia` 1 e 2. A chave única
+      é (estação, `origin_datetime`, `hours_ahead`).
     - Coordenadas arredondadas a 0,1° antes do mapeamento estação → condado.
     """
     from . import clima
@@ -112,12 +135,10 @@ def tratar_previsao(previsao: pd.DataFrame, mapa: pd.DataFrame) -> tuple[pd.Data
     negativos = {c: int((p[c] < 0).sum()) for c in COLUNAS_RADIACAO_PREVISTA}
     for c in COLUNAS_RADIACAO_PREVISTA:
         p[c] = p[c].clip(lower=0)
-    dup = p.duplicated(["latitude", "longitude", "origin_datetime", "forecast_datetime"], keep=False)
-    n_dup = int(dup.sum())
-    chaves_dup = int(p[dup].drop_duplicates(["latitude", "longitude", "origin_datetime", "forecast_datetime"]).shape[0])
-    p = p[~dup].reset_index(drop=True)
+    p = _marcar_hora_repetida(p, ["latitude", "longitude", "origin_datetime", "forecast_datetime"], "hours_ahead")
+    n_rep = int(p["hora_repetida"].sum())
     p = clima.anexar_condado(p, mapa)
     return p, {"linhas_entrada": n, "radiacao_negativa_truncada": negativos,
                "radiacao_nula_mantida": int(p["surface_solar_radiation_downwards"].isna().sum()),
-               "linhas_hora_repetida_descartadas": n_dup, "chaves_repetidas": chaves_dup,
+               "linhas_hora_repetida_mantidas": n_rep, "chaves_repetidas": n_rep // 2,
                "linhas_saida": len(p)}

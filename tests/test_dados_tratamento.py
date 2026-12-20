@@ -27,6 +27,22 @@ def test_alvo_nulo_fora_das_3h_levanta_erro():
         tratamento.tratar_alvo(_alvo(horas, nulos_em=["2022-03-27 10:00"]))
 
 
+def test_alvo_nulo_as_3h_de_um_dia_comum_levanta_erro():
+    horas = pd.date_range("2022-06-10 00:00", periods=24, freq="h")
+    with pytest.raises(ValueError, match="dia de troca"):
+        tratamento.tratar_alvo(_alvo(horas, nulos_em=["2022-06-10 03:00"]))
+
+
+@pytest.mark.parametrize("dia", ["2021-10-31", "2022-03-27", "2022-10-30", "2023-03-26"])
+def test_dias_de_troca_sao_o_ultimo_domingo_de_marco_e_outubro(dia):
+    assert tratamento._e_dia_de_troca(pd.Timestamp(dia))
+
+
+@pytest.mark.parametrize("dia", ["2022-03-20", "2022-10-23", "2022-06-26", "2022-03-28"])
+def test_outros_dias_nao_sao_troca(dia):
+    assert not tratamento._e_dia_de_troca(pd.Timestamp(dia))
+
+
 def test_alvo_chave_duplicada_levanta_erro():
     df = _alvo(["2022-01-01 00:00", "2022-01-01 00:00"])
     with pytest.raises(ValueError, match="duplicada"):
@@ -57,13 +73,17 @@ def test_historico_inverno_desloca_menos_1h_e_verao_nao():
     assert c["linhas_deslocadas_pela_conversao"] == 1
 
 
-def test_historico_hora_repetida_do_outono_e_descartada():
-    # 2022-10-30: rótulos 03:00 e 04:00 (UTC+3) viram as duas 03:00 locais (EEST e EET).
+def test_historico_hora_repetida_do_outono_e_mantida_e_sinalizada():
+    # 2022-10-30: rótulos 03:00 e 04:00 (UTC+3) são instantes distintos e viram a mesma 03:00 local (EEST e EET).
     h = _hist(["2022-10-30 02:00", "2022-10-30 03:00", "2022-10-30 04:00", "2022-10-30 05:00"])
     saida, c = tratamento.tratar_historico(h, clima.mapa_estacao_condado(_estacoes()))
-    assert c["linhas_hora_repetida_outono_descartadas"] == 2
-    assert len(saida) == 2
-    assert not saida.duplicated(["datetime", "latitude", "longitude"]).any()
+    assert len(saida) == 4 and c["linhas_hora_repetida_outono_mantidas"] == 2
+    assert list(saida["datetime"].dt.strftime("%H")) == ["02", "03", "03", "04"]
+    assert list(saida["ocorrencia"]) == [1, 1, 2, 1]
+    assert list(saida["hora_repetida"]) == [False, True, True, False]
+    assert not saida.duplicated(["datetime", "latitude", "longitude", "ocorrencia"]).any()
+    # a ocorrência 1 é a primeira vez que o relógio marca 03:00 (rótulo 03:00)
+    assert saida.loc[saida.ocorrencia == 2, "datetime_rotulo"].item() == pd.Timestamp("2022-10-30 04:00")
 
 
 def test_historico_primavera_nao_tem_03h_local():
@@ -78,7 +98,7 @@ def test_historico_duplicata_do_csv_bruto_e_descartada_e_contada_a_parte():
     h = pd.concat([_hist(["2022-11-12 15:00"] * 2), _hist(["2022-11-12 16:00"])], ignore_index=True)
     saida, c = tratamento.tratar_historico(h, clima.mapa_estacao_condado(_estacoes()))
     assert c["linhas_duplicadas_no_csv_bruto_descartadas"] == 2
-    assert c["linhas_hora_repetida_outono_descartadas"] == 0
+    assert c["linhas_hora_repetida_outono_mantidas"] == 0
     assert len(saida) == 1
 
 
@@ -99,12 +119,13 @@ def test_previsao_trunca_radiacao_negativa_em_zero_e_mantem_nulo():
     assert c["radiacao_negativa_truncada"] == {"direct_solar_radiation": 3, "surface_solar_radiation_downwards": 2}
 
 
-def test_previsao_hora_repetida_do_outono_e_descartada_por_inteiro():
+def test_previsao_hora_repetida_do_outono_e_mantida_e_sinalizada():
     horas = ["2022-10-31 02:00", "2022-10-31 03:00", "2022-10-31 03:00", "2022-10-31 04:00"]
     p = _prev("2022-10-30 02:00", horas)
     saida, c = tratamento.tratar_previsao(p, clima.mapa_estacao_condado(_estacoes()))
-    assert c["linhas_hora_repetida_descartadas"] == 2 and c["chaves_repetidas"] == 1
-    assert len(saida) == 2
+    assert len(saida) == 4 and c["linhas_hora_repetida_mantidas"] == 2 and c["chaves_repetidas"] == 1
+    assert list(saida["ocorrencia"]) == [1, 1, 2, 1]  # a de menor `hours_ahead` é a ocorrência 1
+    assert not saida.duplicated(["latitude", "longitude", "origin_datetime", "hours_ahead"]).any()
 
 
 def test_previsao_chave_com_hours_ahead_repetido_levanta_erro():

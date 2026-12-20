@@ -46,7 +46,7 @@ def processar(entrada: Path, saida: Path) -> dict:
     print("historico")
     hist, contagens["historico"] = tratamento.tratar_historico(leitura.ler("historico", entrada), mapa)
     gravar("historico", hist)
-    hist_c = clima.clima_por_condado(hist, ["datetime"], COLUNAS_HISTORICO)
+    hist_c = clima.clima_por_condado(hist, ["datetime", "ocorrencia"], COLUNAS_HISTORICO)
     gravar("historico_condado", hist_c)
     del hist
 
