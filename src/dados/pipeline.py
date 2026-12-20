@@ -9,6 +9,7 @@ calendario, neve e contagens.json (as contagens de linhas afetadas por tratament
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -25,9 +26,17 @@ COLUNAS_PREVISAO = ["temperature", "dewpoint", "cloudcover_high", "cloudcover_lo
                     "direct_solar_radiation", "surface_solar_radiation_downwards", "snowfall", "total_precipitation"]
 
 
+def hash_do_codigo() -> str:
+    """SHA-256 dos fontes de src/dados/: identifica com que código uma saída foi gerada (usado para detectar saída velha)."""
+    h = hashlib.sha256()
+    for arq in sorted(Path(__file__).parent.glob("*.py")):
+        h.update(arq.name.encode() + arq.read_bytes())
+    return h.hexdigest()
+
+
 def processar(entrada: Path, saida: Path) -> dict:
     saida.mkdir(parents=True, exist_ok=True)
-    contagens: dict[str, dict] = {}
+    contagens: dict[str, dict] = {"codigo": {"sha256": hash_do_codigo()}}
 
     def gravar(nome: str, df: pd.DataFrame) -> None:
         df.to_parquet(saida / f"{nome}.parquet", index=False)
@@ -46,14 +55,15 @@ def processar(entrada: Path, saida: Path) -> dict:
     print("historico")
     hist, contagens["historico"] = tratamento.tratar_historico(leitura.ler("historico", entrada), mapa)
     gravar("historico", hist)
-    hist_c = clima.clima_por_condado(hist, ["datetime", "ocorrencia"], COLUNAS_HISTORICO)
+    hist_c = clima.clima_por_condado(hist, ["datetime", "ocorrencia"], COLUNAS_HISTORICO, ["datetime"])
     gravar("historico_condado", hist_c)
     del hist
 
     print("previsao")
     prev, contagens["previsao"] = tratamento.tratar_previsao(leitura.ler("previsao", entrada), mapa)
     gravar("previsao", prev)
-    prev_c = clima.clima_por_condado(prev, ["origin_datetime", "hours_ahead", "forecast_datetime"], COLUNAS_PREVISAO)
+    prev_c = clima.clima_por_condado(prev, ["origin_datetime", "hours_ahead", "forecast_datetime"], COLUNAS_PREVISAO,
+                                    ["origin_datetime", "forecast_datetime"])
     gravar("previsao_condado", prev_c)
     del prev
 

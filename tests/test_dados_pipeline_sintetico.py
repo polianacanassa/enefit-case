@@ -114,6 +114,15 @@ def test_chaves_unicas_e_juncao_sem_duplicar_linhas(saida):
     assert _ler(destino, "historico")["county"].isna().sum() == len(_ler(destino, "historico")) // 3  # estação sem condado
 
 
+def test_tabelas_por_condado_sinalizam_a_hora_repetida(saida):
+    destino, _ = saida
+    h = _ler(destino, "historico_condado")
+    assert h["hora_repetida"].sum() == 16 * 2 and not h[~h["hora_repetida"]].duplicated(["county", "datetime"]).any()
+    p = _ler(destino, "previsao_condado")
+    assert p["hora_repetida"].any()
+    assert not p[~p["hora_repetida"]].duplicated(["county", "origin_datetime", "forecast_datetime"]).any()
+
+
 def test_condados_sem_estacao_recebem_media_nacional(saida):
     destino, _ = saida
     h = _ler(destino, "historico_condado")

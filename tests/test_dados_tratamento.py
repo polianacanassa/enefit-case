@@ -153,9 +153,20 @@ def test_condado_sem_estacao_recebe_media_nacional():
     h = pd.concat([_hist(["2022-01-10 12:00"], lat=58.5, lon=24.7).assign(temperature=10.0),
                    _hist(["2022-01-10 12:00"], lat=61.0, lon=26.0).assign(temperature=20.0)])
     h = clima.anexar_condado(h, clima.mapa_estacao_condado(_estacoes()))
-    c = clima.clima_por_condado(h, ["datetime"], ["temperature"])
+    c = clima.clima_por_condado(h, ["datetime"], ["temperature"], ["datetime"])
     assert sorted(c["county"].unique()) == list(range(16))
     assert len(c) == 16 and not c.duplicated(["county", "datetime"]).any()
     assert c.loc[c.county == 0, "temperature"].item() == 10.0  # só a estação mapeada
     c12 = c[c.county == 12].iloc[0]
     assert c12["temperature"] == 15.0 and bool(c12["media_nacional"])  # média das 2 estações
+
+
+def test_clima_por_condado_sinaliza_a_hora_repetida():
+    h = _hist(["2022-10-30 02:00", "2022-10-30 03:00", "2022-10-30 04:00", "2022-10-30 05:00"])
+    h, _ = tratamento.tratar_historico(h, clima.mapa_estacao_condado(_estacoes()))
+    c = clima.clima_por_condado(h, ["datetime", "ocorrencia"], ["temperature"], ["datetime"])
+    c0 = c[c.county == 0]
+    assert list(c0["hora_repetida"]) == [False, True, True, False]
+    assert not c.duplicated(["county", "datetime", "ocorrencia"]).any()
+    # para juntar por hora local sem duplicar: só hora_repetida = False
+    assert not c[~c.hora_repetida].duplicated(["county", "datetime"]).any()
