@@ -150,3 +150,70 @@ Nenhum achado crítico, alto ou médio.
 - **Efeito da truncagem na definição de neve do script da H04** (achado R3-4): exigiria reexecutar a H04, fora do escopo de uma verificação de delta.
 - **Observação sobre o estado da árvore de trabalho:** durante a verificação, `tests/funcionais/test_pr02_funcional.py` tinha uma modificação **não commitada** (+166 linhas, testes `test_r3_*`, gravada às 23:02 UTC, provavelmente de outra execução em andamento). Rodando no repositório real, 3 desses testes falham, um deles porque espera "2.814" em `decisoes.md`. Esse arquivo não faz parte do delta e julguei o HEAD commitado numa cópia limpa. A comparação direta entre as saídas dos pipelines de `7569f79` e `f48605a` dá 2.815 condado-dias alterados, com limiar `> 1e-12` e também `> 0`. A diferença de 1 parece vir da reconstrução aproximada em ponto flutuante feita nesse teste não commitado, não confirmei.
 - Tokens e custo desta execução: não medidos.
+
+## Revisão 4 — verificação do delta (f48605a..HEAD)
+
+HEAD verificado: `97cffb0` (`origin/claude/compassionate-dirac-8j0pcq`, árvore limpa). Delta pela primeira parentela: `92b7044` (registros da rev.3 e os testes `test_r3_*` do QA), `99ae8d3` (ajustes pós-verificação da rev.3), `7e9ebb8` (relatório da auditoria) e o merge `97cffb0` (pais `7e9ebb8` e `4daba38` = `origin/main`, com o PR-03). Do merge, conferi só o que toca o PR-02. O código do PR-03 não foi reverificado.
+
+Veredito do delta: **APROVADO COM RESSALVAS** (nenhum achado crítico ou alto; 2 médios e 5 baixos). Para deixar o PR limpo antes do auditor, corrija os achados R4-1, R4-2 e R4-3. Isso exige nova etapa de verificação e de QA depois do commit (ver a nota de ordem no fim).
+
+O que foi conferido e bateu:
+
+- **O merge não perdeu linhas dos CSVs de uso de IA.** `uso_ia_execucoes.csv`: base comum `8470653` com 46 linhas, lado do PR-02 (`7e9ebb8`) com 58 (+12), `main` (`4daba38`) com 59 (+13), HEAD com 71 = 46 + 12 + 13. Com `comm` sobre as linhas ordenadas, nenhuma linha de nenhum dos dois pais falta no HEAD e nenhuma linha nova aparece. `uso_ia.csv`: 2, 3, 3 e 4 linhas, também sem perda.
+- **`requirements.txt`:** a `main` trazia `pandas>=2.2`, `pytest>=8` e `pyarrow>=15`. O HEAD mantém as linhas do PR-02 e contém as três (`pandas>=2.2,<4` satisfaz `>=2.2`). `requirements-dev.txt` e `.gitignore` não mudam (`data/` e `.env` nas linhas 1 e 2).
+- **`hipoteses/decisoes.md`:** `git diff 4daba38 HEAD` só acrescenta linhas, sem remover nada da `main`. A 14 é a H15 (linha 103), e a truncagem virou a 15 (linha 111, sob "Decisões do portão — achado do QA do PR-02"). `git diff 7e9ebb8 HEAD` remove só o antigo título `## 14.` da truncagem.
+- **Arquivos do PR-03 idênticos aos da `main`:** `git diff 4daba38 HEAD` vazio em `src/validacao`, `tests/validacao`, `tests/funcionais/test_pr03_funcional.py`, `resultados`, `agentes/registro/PR-03`, `src/enefit` e `scripts`. Nenhum teste do PR-03 lê `decisoes.md`.
+- **Renumeração 14 → 15 aplicada em:** `src/dados/tratamento.py:14` e `:126`, `tests/test_dados_integracao.py:76`, `docs/tratamento.md:79`, `:82`, `:164` e `:192`. Exceções nos achados R4-1 e R4-3.
+- **As saídas do pipeline não mudam.** `git diff f48605a HEAD -- src/` muda só três linhas de comentário e docstring em `src/dados/tratamento.py`, e nada em `src/enefit`. Rodei o pipeline do HEAD (`git archive HEAD`, `python -I`, saída no scratchpad `rev4/saida`): `contagens.json` saiu **byte a byte igual** ao de `data/processado/`, os 10 Parquet saíram com sha256 igual, e o `sha256` do código é `408b7be0…`, igual ao gravado. Contagens: negativos truncados 61.559, 41.682, 36.466 e 79.808; previsão com 3.424.512 linhas, 896 de hora repetida e 448 chaves; neve com 10.192 linhas e 49,4%; calendário com 637 dias e 21 feriados.
+- **pytest no repositório real:** 458 passam e 3 xfail (PR-01, já conhecidos), em 4 min 46 s. Os testes `test_r3_*` de `92b7044` passam, e o `2.814` citado na observação da rev.3 já aparece como `2815` (`test_pr02_funcional.py:645`).
+- **Mutação do novo teste (R3-2), em cópias no scratchpad `rev4/m1` e `rev4/m2`.** M1 tira `snowfall` e `total_precipitation` de `COLUNAS_TRUNCADAS_EM_ZERO`. M2 faz o mesmo e trunca depois da média, dentro de `clima_por_condado`. Nas duas, `test_media_por_condado_da_neve_prevista_so_fica_correta_se_a_truncagem_vem_antes_da_media` falha. Em M2 a falha está no `== 1.5`, com 1.0 obtido, ou seja, o teste agora distingue antes de depois da média. Na cópia sem mutação, os 26 testes de `test_dados_tratamento.py` passam.
+- **R2-1 (texto do doc):** conferi nos dados os 264 do aviso de `docs/tratamento.md:49-52`. Linhas do alvo cujo lag cai em 03:00 de outono: 48 h, 126 (2021-11-02) + 138 (2022-11-01) = 264; 168 h, 126 (2021-11-07) + 138 (2022-11-06) = 264. O número vale por lag.
+- **bandit 1.9.4** `-r src/dados`: nenhum achado. **pip-audit 2.10.1** `-r requirements.txt -r requirements-dev.txt` (venv no scratchpad): nenhuma vulnerabilidade conhecida. Nenhum segredo no diff (busquei password, secret, token, api_key, `postgres://` e `KAGGLE_KEY`; só aparece texto de relatório).
+
+**Situação das correções declaradas em `99ae8d3`:**
+
+| Item | Situação | Onde |
+|---|---|---|
+| R2-1 | parcial | `docs/tratamento.md:49-52` traz o aviso dos lags, com o número certo (264 por lag). A docstring de `src/dados/clima.py:59-61`, citada no mesmo achado, segue sem o aviso (achado R4-5). |
+| R2-2 | parcial | `docs/tratamento.md:89-90` tirou as aspas e cita arquivo e linha, que conferem (H03 linhas 9 e 23, H04 linha 52). `src/dados/clima.py:6-8`, citado no mesmo achado, mantém entre aspas frases que não existem literalmente (achado R4-5). |
+| R2-3 | aplicada | `docs/tratamento.md:188-189`, pendência 4. |
+| R2-4 | aplicada | `docs/tratamento.md:178`: "três leituras", itens 1 a 3. Os itens 4 e 5 ficam sob outro título. |
+| R2-5 | aplicada, com referência imprecisa | `docs/tratamento.md:70` (achado R4-4). |
+| R3-1 | aplicada | `docs/tratamento.md:166-172`. |
+| R3-2 | aplicada e confirmada por mutação | `tests/test_dados_tratamento.py:134-143`. |
+| R3-3 | aplicada | `hipoteses/decisoes.md:125`; `src/dados/tratamento.py:128`. |
+| R3-4 | aplicada | `hipoteses/decisoes.md:127`: "é uma inferência, que o PR-04 confirma". |
+
+### Achados
+
+| # | Severidade | Checklist | Arquivo:linha | Descrição | Evidência |
+|---|---|---|---|---|---|
+| R4-1 | média | A — afirmações sem evidência (teste) | `tests/funcionais/test_pr02_funcional.py:667`; também `:506` (comentário) e `:652` (nome do teste) | A renumeração não chegou ao teste funcional. `assert "## 14." in dec` agora casa com o título da decisão 14 da `main` (H15, picos de preço), não com a truncagem. O teste passa pelo motivo errado: se o título `## 15.` da truncagem sumir, ele continua verde. O comentário da linha 506 ("Revisão 3 (decisão 14)") e o nome `test_r3_e_decisao_14_e_doc_batem_com_os_numeros_medidos` também apontam para o número antigo. Este arquivo é teste, não registro histórico, então não entra na exceção da mensagem do merge ("os registros históricos do PR-02 mantêm o número antigo"). | `hipoteses/decisoes.md:103`: `## 14. H15 confirmada — os picos de preço…`; `:111`: `## 15. Truncar em zero o snowfall…`. `com_neve` só aparece nas linhas 123 e 127, dentro da 15. `git grep "## 14\."` no HEAD fora de `agentes/registro`: só `decisoes.md:103` e `test_pr02_funcional.py:667`. |
+| R4-2 | média | Processo — uso de IA (`CLAUDE.md`, "Uso de IA") | `agentes/registro/uso_ia_execucoes.csv` | A execução que fez o merge `97cffb0` (resolução de conflitos e renumeração em 4 arquivos, commit coassinado por Claude Sonnet 5.5) não tem linha no CSV. O HEAD tem exatamente a união das linhas dos dois pais, sem nenhuma nova. A última linha do PR-02 é a do programador de `99ae8d3`. | Contagem: 46 + 12 + 13 = 71 linhas no HEAD; `comm -13` da união dos pais contra o HEAD é vazio. |
+| R4-3 | baixa | A — afirmações sem evidência (referência) | `docs/tratamento.md:25`, última coluna da linha de `previsao` | A tabela-resumo ainda diz "decisões 2 (H13) e 14; H27" para a truncagem de neve e precipitação. Deveria ser 15. A 14 agora é a dos picos de preço. | `git show f48605a:docs/tratamento.md`, linha 25: o mesmo texto, que o merge não renumerou. |
+| R4-4 | baixa | A — afirmações sem evidência (referência) | `docs/tratamento.md:70` | O texto aponta "`agentes/registro/PR-02/verificacao.md`, achado 4 da revisão 1" como a fonte dos 294 dias. No arquivo atual, o achado 4 do topo fala de `hora_repetida`/`historico_condado`, e o achado 1 é que corrige 294 para 292. Os 294 só existem no achado 4 da **primeira** verificação (`fe0bd18`, anterior à revisão 1), que foi sobrescrita. Quem abre o arquivo não acha a citação. A conta em si está certa. | `git show fe0bd18:agentes/registro/PR-02/verificacao.md`, linha 19: "também não vale nesses 294 dias". `verificacao.md:12` (achado 1 atual): "A conta vale para 292 dias, não 294". `verificacao.md:15` (achado 4 atual): `hora_repetida`. |
+| R4-5 | baixa | A — afirmações sem evidência / junções | `src/dados/clima.py:6-8` e `:59-61` | R2-2 e R2-1 foram corrigidos só em `docs/tratamento.md`. Os dois achados também citavam `clima.py`. O módulo ainda põe entre aspas, como citação da H03 e da H04, frases que não existem literalmente nesses arquivos ("condado 12 recebe a média nacional em todas as versões"; "condado 12 usa a média nacional de temperatura e de neve observada"). A docstring de `clima_por_condado` ainda orienta "use só `hora_repetida` = False" sem o aviso dos lags de 48 h e 168 h que o doc agora traz. | `H03-cobertura-espacial-clima.md:9`: "Condado 12 (sem ponto) recebe a média nacional em todas."; `H04-neve-paineis.md:52`: "Condado 12 (sem estação) usa a média nacional de temperatura e de neve observada." `git diff f48605a HEAD -- src/dados/clima.py` vazio. |
+| R4-6 | baixa | A — afirmações sem evidência | `docs/tratamento.md:169-172` | "A verificação confirmou por mutação que o teste de evidência sozinho não pega a remoção da truncagem; os outros pegam." Pela própria verificação da rev.3, as mutações foram pegas pelos 2 testes unitários e pelo teste do `sha256`. `test_neve_acumulada_nao_e_negativa`, listado na linha 170, lê a saída gravada e só pega a mutação se o pipeline for rodado de novo. Isso não foi medido em mutação. | `verificacao.md`, rev.3, item "Mutações": "As mutações reprovam só nos 2 testes unitários e no do sha256". |
+| R4-7 | baixa | estilo | `tests/test_dados_tratamento.py:143-145` | `99ae8d3` apagou as duas linhas em branco entre o fim do novo teste e `def test_previsao_hora_repetida_do_outono_e_mantida_e_sinalizada` (PEP 8, E302). Não muda o comportamento. | `git show 99ae8d3 -- tests/test_dados_tratamento.py`: as linhas em branco aparecem como removidas antes de `def test_previsao_hora_repetida…`. |
+
+Nenhum achado crítico ou alto.
+
+### Cobertura do checklist (delta)
+
+- **A — Vazamento temporal:** o delta não toca `disponibilidade.py`, `neve.py`, `clima.py`, `pipeline.py` nem `src/enefit`. As saídas são idênticas byte a byte, então nenhuma regra de corte mudou.
+- **A — Vazamento na validação:** não se aplica ao PR-02. A validação é do PR-03 e não foi reverificada.
+- **A — Junções:** nenhuma junção muda. O aviso novo sobre os lags (R2-1) confere com os dados (264 por lag).
+- **A — Cálculos:** nenhum cálculo muda. O teste unitário novo checa a ordem truncagem → média com valores que distinguem os dois casos.
+- **A — Afirmações sem evidência:** R4-1, R4-3, R4-4, R4-5 e R4-6.
+- **A — Tratamentos:** a truncagem segue rastreável à decisão 15 em código e doc, com a exceção de `docs/tratamento.md:25` (R4-3).
+- **B — Segredos e `.gitignore`:** sem segredo; `data/` e `.env` seguem no `.gitignore`.
+- **B — Dependências:** nenhuma nova. O `requirements.txt` do merge contém o da `main`. pip-audit sem vulnerabilidade.
+- **B — bandit:** nenhum achado em `src/dados`.
+- **B — SQL, API e painel, usuário somente leitura, caminhos de entrada, variáveis de ambiente, Docker, GitHub Actions, `.claude/agents/`:** não se aplicam. O delta do PR-02 não toca nada disso.
+
+### O que não consegui verificar e por quê
+
+- **Aprovação humana das decisões 14 (H15) e 15 (truncagem) no portão:** o diff mostra o texto, não quem aprovou. Cabe ao portão.
+- **Código do PR-03:** fora do escopo, por instrução. Conferi só que os arquivos dele são idênticos aos da `main`.
+- **Ordem das etapas para o auditor:** o último commit que muda código ou doc é o merge `97cffb0`, de 23:33. Esta verificação cobre esse commit. Nenhum QA rodou depois de `99ae8d3` nem do merge. Se o processo exigir QA depois do último código, ou se R4-1, R4-3 ou R4-5 forem corrigidos, falta essa etapa.
+- Tokens e custo desta execução: não medidos.

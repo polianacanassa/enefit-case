@@ -3,9 +3,8 @@
 Decisões: H03 (fica o mapeamento por condado, sem vizinhos nem média nacional como atributo extra) e H01
 (o mapeamento usa coordenadas arredondadas a 0,1°, porque o arquivo traz valores como 58,49999).
 O condado 12 (UNKNOWN) não tem estação no mapeamento: recebe a média nacional das 112 estações, marcada em
-`media_nacional`. Fontes dessa regra: o desenho do teste da H03 ("condado 12 recebe a média nacional em todas as
-versões", `hipoteses/resultados/H03-cobertura-espacial-clima.md`) e a H04 ("condado 12 usa a média nacional de
-temperatura e de neve observada", `hipoteses/resultados/H04-neve-paineis.md`). A decisão 7 ("sem média nacional")
+`media_nacional`. Fontes dessa regra (resumos, não citações literais): o desenho do teste da H03 (`hipoteses/resultados/H03-cobertura-espacial-clima.md`,
+linhas 9 e 23) e a H04 (`hipoteses/resultados/H04-neve-paineis.md`), que usam a média nacional para o condado 12. A decisão 7 ("sem média nacional")
 recusa a média nacional como atributo ADICIONAL de todos os condados (versão C da H03), não o preenchimento do 12.
 Estações sem condado (63 de 112) não entram na média de nenhum condado.
 """
@@ -58,7 +57,8 @@ def clima_por_condado(df: pd.DataFrame, chave_tempo: list[str], colunas: list[st
     `df` precisa ter `county` (de `anexar_condado`). A média nacional usa todas as estações, mapeadas ou não.
     `chave_hora_local` são as colunas que identificam a hora local (sem a ocorrência): o condado e essas colunas que
     aparecem em mais de uma linha marcam a hora repetida do outono em `hora_repetida`. Para juntar com o alvo por
-    hora local, use só `hora_repetida` = False.
+    hora local, use só `hora_repetida` = False. Isso vale para junções na mesma hora: nos lags de 48 h e 168 h do
+    PR-04 a hora repetida deixa 264 linhas do alvo sem par ou duplicadas (docs/tratamento.md).
     Saída: county, <chave_tempo>, <colunas>, n_estacoes, media_nacional, hora_repetida.
     """
     mapeado = df.dropna(subset=["county"])

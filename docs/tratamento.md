@@ -22,7 +22,7 @@ conferem esses números e só rodam se a pasta existir; um teste falha se a saí
 | `gas_prices.csv` → `gas` | 637 | só confere chave única e `origin_date` = `forecast_date` − 1 dia | 0 | 637 | — |
 | `electricity_prices.csv` → `precos` | 15.286 | soma 1 h ao `forecast_date` e ao `origin_date` (colunas `datetime_local` e `origin_local`), o ano todo | **15.286** deslocadas; 2 horas ausentes na primavera (02h CET de 27/03/2022 e 26/03/2023); 2 linhas `hora_troca` no outono | 15.286 | decisão 3 (H02) e H27 |
 | `historical_weather.csv` → `historico` | 1.710.802 | rótulo UTC+3 fixo convertido para Europe/Tallinn; `datetime_rotulo` guarda o original; hora repetida do outono mantida e sinalizada | **790.274** deslocadas (46,2%); **448** sinalizadas como `hora_repetida` (mantidas); **4** descartadas (duplicata no CSV bruto) | 1.710.798 | decisão 1 (H01) |
-| `forecast_weather.csv` → `previsao` | 3.424.512 | radiação, neve e precipitação previstas truncadas em zero; hora repetida do outono mantida e sinalizada | **61.559** valores de `direct_solar_radiation`, **41.682** de `surface_solar_radiation_downwards`, **36.466** de `snowfall` e **79.808** de `total_precipitation` truncados; **896** linhas sinalizadas como `hora_repetida` (448 chaves; mantidas) | 3.424.512 | decisões 2 (H13) e 14; H27 |
+| `forecast_weather.csv` → `previsao` | 3.424.512 | radiação, neve e precipitação previstas truncadas em zero; hora repetida do outono mantida e sinalizada | **61.559** valores de `direct_solar_radiation`, **41.682** de `surface_solar_radiation_downwards`, **36.466** de `snowfall` e **79.808** de `total_precipitation` truncados; **896** linhas sinalizadas como `hora_repetida` (448 chaves; mantidas) | 3.424.512 | decisões 2 (H13) e 15; H27 |
 | `historico` → `historico_condado` | — | média por condado e hora (e `ocorrencia`) | — | 244.400 (16 condados × 15.275) | decisão 7 (H03) |
 | `previsao` → `previsao_condado` | — | média por condado, rodada e hora-alvo | — | 489.216 | decisão 7 (H03) |
 | calendário | — | feriados `holidays` EE | 21 feriados, 21 vésperas, em 637 dias | 637 | decisão 9 (H11) |
@@ -67,7 +67,7 @@ primavera. A conta deste PR, por tabela:
   Nos outros 296 ela erra: nos 292 dias de horário padrão traz a hora 22 (que é D-1 23:00) e perde a 46 (D 23:00); nos 2 dias de
   primavera só traz a hora 22 de D-1; nos 2 de outono só perde a 46. Por estação são 294 linhas a mais e 294 a menos (294 × 112 = 32.928
   linhas de cada tipo na tabela por estação). A seleção da rodada usa a data de `forecast_datetime`, que bate 100% com o `data_block_id`.
-  A primeira verificação independente (`agentes/registro/PR-02/verificacao.md`, achado 4 da revisão 1) citou 294 dias e a segunda, 292; 292 é só o número dos dias de horário padrão.
+  Uma medição anterior deste PR deu 294 dias e a verificação independente, 292; a medição direta sobre as 637 rodadas deu 292 dias de horário padrão (mais 2 da primavera e 2 do outono) e é o número válido.
 
 ## Decisões aplicadas
 
@@ -171,7 +171,8 @@ Esses testes leem os Parquet gravados, e por isso `test_a_saida_gravada_e_do_cod
    `test_previsao_trunca_neve_e_precipitacao_negativas_em_zero_e_nao_mexe_nos_positivos` e
    `test_media_por_condado_da_neve_prevista_so_fica_correta_se_a_truncagem_vem_antes_da_media`, mais o `test_neve_acumulada_nao_e_negativa`
    do QA (sobre a saída gravada) e o teste do `sha256` (saída gravada por outro código). A verificação confirmou por mutação que o teste
-   de evidência sozinho não pega a remoção da truncagem; os outros pegam.
+   de evidência sozinho não pega a remoção da truncagem e que os dois unitários pegam. O `test_neve_acumulada_nao_e_negativa` só pega depois
+   de o pipeline rodar de novo (e o teste do `sha256` falha antes disso); essa combinação não foi medida por mutação.
 
 ## Pendências para o portão
 

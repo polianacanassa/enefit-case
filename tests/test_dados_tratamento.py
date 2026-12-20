@@ -142,6 +142,8 @@ def test_media_por_condado_da_neve_prevista_so_fica_correta_se_a_truncagem_vem_a
                                 ["origin_datetime", "forecast_datetime"])
     assert (c.loc[c.county == 0, "snowfall"] == 1.5).all()
     assert (c["snowfall"] >= 0).all()
+
+
 def test_previsao_hora_repetida_do_outono_e_mantida_e_sinalizada():
     horas = ["2022-10-31 02:00", "2022-10-31 03:00", "2022-10-31 03:00", "2022-10-31 04:00"]
     p = _prev("2022-10-30 02:00", horas)
