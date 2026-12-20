@@ -589,3 +589,37 @@ def test_baixar_dot_env_variantes(tmp_path, env_file, esperado):
     stdin = (tmp_path / "stdin").read_text()
     assert stdin == (f'header = "Authorization: Bearer {esperado}"\n' if esperado else "")
     assert not (tmp_path / "pwned").exists()
+
+
+# --- Revisão 6: documentos do processo (agentes/*.md) depois do QA ------------------------
+
+def test_documento_do_processo_depois_do_qa_aprova(pr):
+    escrever(pr, "agentes/evolucao-processo.md", "# Evolução\n")
+    commit(pr, "documento do processo")
+    rc, out = auditar(pr)
+    assert rc == 0, out
+
+
+def test_documento_do_processo_nao_commitado_aprova(pr):
+    escrever(pr, "agentes/evolucao-processo.md", "# Evolução\n")
+    rc, out = auditar(pr)
+    assert rc == 0, out
+
+
+@pytest.mark.parametrize("caminho", [
+    "scripts/outro.py", "scripts/novo.sh", "src/modulo.py", ".claude/agents/x.md",
+    "docs/guia.md", "agentes/script.py", "agentes/notas.txt", "README.md",
+])
+def test_codigo_ou_doc_de_codigo_depois_do_qa_reprova(pr, caminho):
+    escrever(pr, caminho, "conteudo\n")
+    commit(pr, "mexe depois do qa")
+    rc, out = auditar(pr)
+    assert rc == 1 and "ordem" in out.lower(), out
+
+
+def test_codigo_alterado_com_documento_do_processo_reprova(pr):
+    escrever(pr, "agentes/evolucao-processo.md", "# Evolução\n")
+    escrever(pr, "scripts/codigo.py", "print(2)\n")
+    commit(pr, "doc e codigo")
+    rc, out = auditar(pr)
+    assert rc == 1 and "ordem" in out.lower(), out

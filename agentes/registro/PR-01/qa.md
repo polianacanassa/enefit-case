@@ -2,9 +2,9 @@
 
 Veredito: APROVADO COM RESSALVAS
 
-Testes: `tests/funcionais/test_pr01_funcional.py` (72 passam e 3 xfail documentando achados). Suíte completa (`python3 -m pytest -q`): 148 passam e 3 xfail, nenhuma falha. Tudo em repositórios git temporários (`tmp_path`) e com curl falso: sem rede, sem dados reais, sem escrever em `/tmp` fixo. Os testes de download removem `KAGGLE_API_TOKEN` do ambiente. Base usada: `origin/main` (após `git fetch origin`).
+Testes: `tests/funcionais/test_pr01_funcional.py` (83 passam e 3 xfail documentando achados). Suíte completa (`python3 -m pytest -q`): 164 passam e 3 xfail, nenhuma falha. Tudo em repositórios git temporários (`tmp_path`) e com curl falso: sem rede, sem dados reais. Os testes de download removem `KAGGLE_API_TOKEN` do ambiente. Base usada: `origin/main` (após `git fetch origin`).
 
-Estado em que o QA rodou: HEAD `1ea319a` mais os testes funcionais alterados e não commitados. O auditor (`--base origin/main`) reprova agora só na ordem, o que é esperado: `qa.md` e os testes ainda não foram commitados depois de `verificacao.md`. Depois de commitar `qa.md`, os testes funcionais e a linha de uso de IA num commit posterior a `1ea319a`, a checagem de ordem deve passar.
+Estado em que o QA rodou: HEAD `6a1108c` mais os testes funcionais alterados e não commitados. O auditor (`--base origin/main`) reprova agora só na ordem, o que é esperado: os testes funcionais ainda não commitados e `qa.md` anterior à `verificacao.md` da rodada 7. Depois de commitar este `qa.md`, os testes e a linha de uso de IA num commit posterior a `verificacao.md`, a checagem de ordem deve passar. Mudança desde o QA anterior: `agentes/*.md` agora fica fora do código na checagem de ordem; 11 testes novos cobrem isso (seção abaixo).
 
 ## Critérios de aceite
 | Critério | Teste | Resultado |
@@ -16,7 +16,7 @@ Estado em que o QA rodou: HEAD `1ea319a` mais os testes funcionais alterados e n
 | `baixar_dados.sh` sem credencial no código | `test_baixar_sem_credencial_no_codigo`, `test_env_example_sem_valor_e_env_ignorado`; token só por ambiente ou `.env`, via stdin do curl, nunca em argumentos nem na saída | Passou |
 | Cabeçalho de `uso_ia.csv` com os campos do `processo.md` (escopo 3) | `test_cabecalho_do_uso_ia_csv` (confere também `uso_ia_execucoes.csv`) | Passou |
 | Baixa para `data/raw/enefit.zip` e descompacta em `data/extraido/` (escopo 1) | `test_baixar_sem_token_sem_cabecalho_e_extrai` e demais com curl falso | Passou |
-| Testes do auditor em `tests/` (escopo 4) | suíte completa | Passou (148 ok) |
+| Testes do auditor em `tests/` (escopo 4) | suíte completa | Passou (164 ok, 3 xfail) |
 
 ## Casos extremos
 | Caso | Comportamento esperado | Obtido | Passou? |
@@ -63,6 +63,11 @@ Estado em que o QA rodou: HEAD `1ea319a` mais os testes funcionais alterados e n
 | Zip truncado (cabeçalho PK válido, corpo cortado) | Falha; zip bom preservado | Preservado | Sim |
 | Sem `unzip` no PATH | Usa python3 | Extraiu | Sim |
 | Zip com nome com acento; rodar duas vezes; rodar de outro diretório | Funciona | Funcionou | Sim |
+| `agentes/evolucao-processo.md` commitado depois do QA | Aprova | Aprovou | Sim |
+| `agentes/evolucao-processo.md` não commitado | Aprova (documento fora do código) | Aprovou | Sim |
+| `scripts/*.py`, `scripts/*.sh`, `src/*.py`, `.claude/agents/x.md`, `docs/guia.md` depois do QA | Reprova (ordem) | Reprovou | Sim |
+| `agentes/script.py`, `agentes/notas.txt`, `README.md` depois do QA | Reprova (só `agentes/*.md` é isento) | Reprovou | Sim |
+| Documento do processo e código alterados juntos depois do QA | Reprova | Reprovou | Sim |
 
 ## Achados (relatados, não corrigidos)
 1. Resolvido desde o último QA: etapa modificada e não commitada agora reprova na ordem. O xfail virou teste normal.
@@ -70,3 +75,4 @@ Estado em que o QA rodou: HEAD `1ea319a` mais os testes funcionais alterados e n
 3. Baixa: `scripts/baixar_dados.sh` lê o `.env` só no formato `KAGGLE_API_TOKEN=valor` na margem esquerda. `export KAGGLE_API_TOKEN=...` e linha recuada são ignorados em silêncio (segue sem cabeçalho e o download falha com erro de credencial, sem dica do motivo). Comentário na mesma linha entra no valor do token e gera cabeçalho inválido. Convém documentar o formato aceito no README ou tratar esses casos. Três xfail em `test_baixar_dot_env_variantes`.
 4. Observação: `data/` ignorado e não forçado no Git não é visto pelo auditor (só conta o diff); a proteção é o `.gitignore`, que o auditor não testa. Compatível com o desenho.
 5. Observação: o auditor reprova enquanto `qa.md` e os testes funcionais alterados não forem commitados depois de `verificacao.md`. Esperado; o commit do QA deve vir antes de reauditar.
+6. Observação: a isenção vale para qualquer `.md` sob `agentes/`, inclusive subpastas e prompts de agentes (`agentes/**/*.md`). Se prompts de agentes forem tratados como código do processo, a regra é larga demais; compatível com o que foi decidido no portão.
