@@ -73,7 +73,7 @@ def test_previsao_sem_valores_negativos_nas_colunas_truncadas(contagens):
 
 
 def test_truncar_a_neve_prevista_nao_muda_com_neve_e_o_desvio_e_minimo():
-    """Evidência da decisão 14, reproduzível: neve com e sem a truncagem do snowfall previsto, a partir do CSV bruto."""
+    """Evidência da decisão 15, reproduzível: neve com e sem a truncagem do snowfall previsto, a partir do CSV bruto."""
     bruto = Path(__file__).resolve().parents[1] / "data" / "extraido"
     if not (bruto / "forecast_weather.csv").exists():
         pytest.skip("data/extraido/ ausente: baixe os dados (scripts/baixar_dados.sh)")

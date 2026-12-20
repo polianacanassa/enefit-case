@@ -100,9 +100,15 @@ Estas decisões são da revisão humana no portão. As mudanças de código que 
 
 **Decisão:** do nível C foram testadas só as de custo baixo: **H08, H20 e H15**. As demais (**H23, H17, H19, H07, H09, H21, H25 e H26**) ficam fora **por prazo, não por falta de mérito**, e vão para estudos futuros.
 
+## 14. H15 confirmada — os picos de preço ficam no dado, e o custo em euros é reportado com e sem a hora de 4.000 €/MWh
+
+**Decisão:** os dois picos (4.000 €/MWh em 2022-08-17, 18h local, e 1.000,07 €/MWh em dezembro de 2021) ficam no dado, sem tratamento de outlier. O custo em euros é reportado **com e sem a hora de 4.000 €/MWh**: `erro_eur_total` e `erro_eur_total_sem_pico` (preço < 4.000 €/MWh), implementados no PR-03 (`src/validacao/metricas.py`). A mesma regra vale para o PR-04 e para o painel. A hora de 1.000,07 €/MWh fica fora do período das janelas atuais e não entra no corte. ([resultado](resultados/H15-picos-de-preco-reais.md))
+
+**Limitação registrada:** só duas horas passam de 1.000 €/MWh, então a conclusão vale para esses dois casos. A hora de dezembro de 2021 não tem fonte externa verificada e passa pela elevação do dia.
+
 # Decisões do portão — achado do QA do PR-02
 
-## 14. Truncar em zero o `snowfall` e a `total_precipitation` previstos, no mesmo padrão da radiação (H13)
+## 15. Truncar em zero o `snowfall` e a `total_precipitation` previstos, no mesmo padrão da radiação (H13)
 
 **Origem:** o QA do PR-02 (`agentes/registro/PR-02/qa.md`) deixou um teste vermelho de propósito, `test_neve_acumulada_nao_e_negativa`: a previsão traz `snowfall` com ruído numérico negativo, e `neve_acumulada_cm` ficava entre −0,0019 e 0 cm em 180 condado-dias. A verificação da mesma coluna mostrou o mesmo ruído em `total_precipitation`. A H04 foi confirmada sem truncar, e nenhuma hipótese aprovada trata esse ruído; esta decisão cobre a lacuna.
 

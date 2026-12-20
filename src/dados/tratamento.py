@@ -11,7 +11,7 @@ from enefit.tratamento_precos import alinhar_precos_hora_local
 from .fuso import rotulo_para_local
 
 COLUNAS_RADIACAO_PREVISTA = ["direct_solar_radiation", "surface_solar_radiation_downwards"]
-# Precipitação prevista (m de água equivalente): também tem ruído numérico negativo, no mesmo padrão da radiação (decisão 14).
+# Precipitação prevista (m de água equivalente): também tem ruído numérico negativo, no mesmo padrão da radiação (decisão 15).
 COLUNAS_PRECIPITACAO_PREVISTA = ["snowfall", "total_precipitation"]
 COLUNAS_TRUNCADAS_EM_ZERO = COLUNAS_RADIACAO_PREVISTA + COLUNAS_PRECIPITACAO_PREVISTA
 
@@ -123,7 +123,7 @@ def tratar_previsao(previsao: pd.DataFrame, mapa: pd.DataFrame) -> tuple[pd.Data
 
     - H13: radiação prevista negativa truncada em zero (`direct_solar_radiation` e
       `surface_solar_radiation_downwards`). Os 2 valores nulos da radiação não são imputados.
-    - Decisão 14 (QA do PR-02): `snowfall` e `total_precipitation` previstos, também com ruído numérico negativo
+    - Decisão 15 (QA do PR-02): `snowfall` e `total_precipitation` previstos, também com ruído numérico negativo
       (mínimos de −3,8e-6 e −1,5e-5 m), truncados em zero antes da média por condado, no mesmo padrão da radiação.
       O histórico não tem negativos nessas colunas (nem em `rain` nem nas radiações). Nenhum `com_neve` muda com a truncagem (docs/tratamento.md).
     - Chaves repetidas: dentro de uma rodada (`origin_datetime`), a hora local repetida do outono aparece duas

@@ -76,10 +76,10 @@ primavera. A conta deste PR, por tabela:
   no PR-04 (decisão 1, ressalvas). A causa (fuso fixo) é inferida, não confirmada.
 - **Radiação prevista truncada em zero (decisão 2, H13).** Só a previsão tem negativos (máximo de 0,8 Wh/m² em módulo). O
   histórico não tem nenhum.
-- **Neve e precipitação previstas truncadas em zero (decisão 14, achado do QA).** `snowfall` (mínimo −3,8e-6 m) e `total_precipitation`
+- **Neve e precipitação previstas truncadas em zero (decisão 15, achado do QA).** `snowfall` (mínimo −3,8e-6 m) e `total_precipitation`
   (mínimo −1,5e-5 m) têm o mesmo tipo de ruído numérico da radiação. Truncar antes da média por condado muda o valor contínuo da neve
   acumulada em 2.815 de 10.192 condado-dias, no máximo 0,0023 cm, e **não muda `com_neve` em nenhum**. A H04 foi medida sem a truncagem;
-  o PR-04 deve rodar o modelo de inverno com e sem ela. Justificativa completa e opções em `hipoteses/decisoes.md` (decisão 14).
+  o PR-04 deve rodar o modelo de inverno com e sem ela. Justificativa completa e opções em `hipoteses/decisoes.md` (decisão 15).
 - **Preços em hora local (decisão 3, H02/H27).** O alinhamento reaproveita `src/enefit/tratamento_precos.py` (PR anterior),
   com a mesma guarda de premissa. As colunas originais ficam; a seleção por disponibilidade usa as originais.
 - **Mapeamento estação → condado (decisão 7, H03).** Latitude e longitude arredondadas a 0,1° nos dois lados antes da junção
@@ -161,7 +161,7 @@ Esses testes leem os Parquet gravados, e por isso `test_a_saida_gravada_e_do_cod
    estava errado, não o teste. O teste `test_neve_acumulada_nao_e_negativa` foi **mantido vermelho** e commitado assim, em vez de ser
    marcado como falha esperada ou ter uma tolerância arbitrária, para que o achado ficasse visível na suíte até haver decisão.
 2. Foram pesadas três opções (truncar no tratamento, só documentar, truncar só na neve), com a evidência medida. O portão escolheu
-   truncar no tratamento da previsão, no padrão da radiação (decisão 14).
+   truncar no tratamento da previsão, no padrão da radiação (decisão 15).
 3. A correção está em `tratar_previsao` (`COLUNAS_TRUNCADAS_EM_ZERO`). O teste do QA ficou **verde sem ser alterado**.
 4. A justificativa virou teste: `test_truncar_a_neve_prevista_nao_muda_com_neve_e_o_desvio_e_minimo` recalcula, a partir do CSV bruto,
    a neve com e sem a truncagem e exige os 180 negativos antes, zero depois, nenhum `com_neve` diferente e desvio máximo abaixo de
@@ -189,7 +189,7 @@ Interpretações de decisões que também pedem confirmação do portão (aponta
 
 4. **Condado 12 com média nacional:** a decisão 7 diz "sem média nacional"; este PR a lê como recusa da média nacional como atributo
    adicional (versão C da H03), e mantém o preenchimento do condado 12, que vem do desenho da H03 e da H04.
-5. **Truncagem em zero de `snowfall` e `total_precipitation` previstos (decisão 14):** por analogia com a H13; a H04 foi medida sem ela.
+5. **Truncagem em zero de `snowfall` e `total_precipitation` previstos (decisão 15):** por analogia com a H13; a H04 foi medida sem ela.
 
 Limites conhecidos (sem ação neste PR): o `sha256` do código cobre só `src/dados/*.py`, não os dados de entrada nem as versões das
 bibliotecas; e a faixa 22–45 de `hours_ahead` do `CLAUDE.md` segue sem alteração.
