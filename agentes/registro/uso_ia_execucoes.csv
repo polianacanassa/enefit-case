@@ -1,0 +1,2 @@
+data,frente,agente,modelo,esforco,tokens_entrada,tokens_saida,usd,fonte,notas
+2026-12-20,H01-H12,pesquisador,claude-opus-5-5,medio,90000,16000,,estimado,"Primeira rodada: 12 hipóteses propostas (H01-H12); exploração de data/extraido com agregações simples e 7 buscas web; tokens estimados, sem medição direta; usd não calculado"

@@ -1,0 +1,12 @@
+# H01 — As bases de clima (previsão e histórico) não estão na mesma referência de hora do alvo, e o alinhamento ingênuo por `datetime` desloca o pico solar em 1 a 3 horas
+
+Status: proposta
+Grupo: dados
+Origem: observação em `data/extraido/forecast_weather.csv`: `origin_datetime` só assume as horas 01:00 (1.580.544 linhas) e 02:00 (1.843.968 linhas), o que é compatível com a rodada das 00 UTC escrita em hora local da Estônia (EET/EEST). Se a origem está convertida, não é óbvio se `forecast_datetime` e o `datetime` de `historical_weather.csv` seguem a mesma convenção que o `datetime` de `train.csv` (hora local, com NaN na hora 03 dos dias de troca de horário). Relacionada à H05 (produção noturna positiva).
+Por que importa: a produção é dirigida pela radiação. Um deslocamento de 1 a 3 h entre radiação e alvo degrada todos os atributos solares do modelo e faz o modelo "aprender" a correção de forma ruidosa e diferente entre verão e inverno (troca de horário). Corrigir é barato e afeta todas as unidades.
+Como testar: separar meses de abril a agosto (sol alto, pouca neve). Para a produção agregada por condado (soma do alvo com `is_consumption=0`), calcular a correlação com (a) `surface_solar_radiation_downwards` da previsão (`hours_ahead` 22–45, média dos pontos do condado) e (b) `shortwave_radiation` do histórico, para defasagens de −3 a +3 h. Repetir separadamente para períodos de horário de verão e de inverno (outubro–março, só horas de dia). Como controle, verificar a hora do máximo médio da radiação de cada base e a hora do máximo médio da produção.
+Confirma se: em pelo menos 80% dos pares condado×mês, a defasagem que maximiza a correlação é a mesma e diferente de zero para pelo menos uma das duas bases (ou muda de forma consistente entre horário de verão e de inverno).
+Refuta se: a defasagem zero maximiza a correlação em pelo menos 80% dos pares condado×mês para as duas bases, nos dois regimes de horário.
+Tempo estimado: 3 h | Impacto: alto
+Prioridade sugerida: 1. É pré-requisito de todas as hipóteses sobre clima e produção; se houver deslocamento, qualquer teste anterior à correção fica contaminado.
+Observações: uma explicação alternativa para pico deslocado é a orientação dos painéis (oeste/leste), que desloca o pico real da produção. Por isso o critério exige consistência entre condados e uma mudança coerente com a troca de horário. O relógio dos dados não é afetado pela hipótese em si, mas a correção muda quais `hours_ahead` cobrem o dia D (hoje assumido 22–45); isso precisa ser revisto se confirmada.
