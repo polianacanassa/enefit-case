@@ -20,6 +20,8 @@ def prever_lag(alvo: pd.DataFrame, janelas: list[Janela], lag_horas: int) -> pd.
     """
     if lag_horas < LAG_MINIMO_HORAS:
         raise ValueError(f"lag de {lag_horas} h < {LAG_MINIMO_HORAS} h: vazamento (alvo só vai até D-2)")
+    if alvo.duplicated(CHAVE + ["datetime"]).any():
+        raise ValueError("alvo com (segmento, is_consumption, datetime) duplicado: a junção duplicaria previsões")
     fonte = alvo[CHAVE + ["datetime", "target"]].copy()
     fonte["data_alvo_usada"] = fonte["datetime"].dt.normalize()  # data da linha-fonte, antes do deslocamento
     fonte["datetime"] = fonte["datetime"] + pd.Timedelta(hours=lag_horas)

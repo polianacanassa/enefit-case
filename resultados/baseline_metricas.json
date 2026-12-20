@@ -70,6 +70,25 @@
     "lag168h": 7,
     "lag48h": 0
   },
+  "janelas_escolha": [
+    "J1",
+    "J2",
+    "J3",
+    "J4"
+  ],
+  "janelas_avaliacao": [
+    "J5",
+    "J6",
+    "J7"
+  ],
+  "mae_kwh_escolha": {
+    "lag168h": 67.61521540812817,
+    "lag48h": 88.92824538125501
+  },
+  "mae_kwh_avaliacao": {
+    "lag168h": 73.21974102854011,
+    "lag48h": 92.78498692821792
+  },
   "melhor_lag_horas": 168,
   "metricas": {
     "lag168h": {

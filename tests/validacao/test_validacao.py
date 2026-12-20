@@ -271,3 +271,37 @@ def test_rodar_registra_cobertura_e_janelas_vencidas():
         assert c["n_previstas"] + c["n_sem_previsao"] == r["n_alvo_nas_janelas"]
     assert set(r["janelas_vencidas"]) == {168, 48} and sum(r["janelas_vencidas"].values()) <= len(js)
     assert r["melhor_lag_horas"] in (168, 48)
+
+
+def test_prever_lag_rejeita_alvo_com_chave_duplicada():
+    alvo = alvo_sintetico()
+    duplicado = pd.concat([alvo, alvo.iloc[:5]], ignore_index=True)
+    with pytest.raises(ValueError, match="duplicado"):
+        prever_lag(duplicado, [Janela("J", pd.Timestamp("2022-02-01"), pd.Timestamp("2022-02-02"))], 168)
+
+
+def test_janelas_rejeitam_fim_dados_antes_do_ultimo_corte():
+    with pytest.raises(ValueError, match="janela vazia"):
+        janelas_crescentes(["2022-04-01", "2022-06-01"], "2022-05-15")
+    assert janelas_crescentes(["2022-04-01"], "2022-04-01")[0].dias().size == 1
+
+
+def test_leitura_aceita_nulos_nas_03h_dos_dias_de_troca_de_marco_e_de_outubro(tmp_path):
+    cab = "county,is_business,product_type,target,is_consumption,datetime,data_block_id,row_id,prediction_unit_id\n"
+    p = tmp_path / "train.csv"
+    p.write_text(cab + "0,0,1,,0,2022-10-30 03:00:00,0,0,0\n0,0,1,,0,2023-03-26 03:00:00,0,1,0\n0,0,1,1.0,0,2022-10-30 02:00:00,0,2,0\n")
+    assert len(ler_alvo(str(p))) == 1
+    p.write_text(cab + "0,0,1,,0,2022-10-23 03:00:00,0,0,0\n")  # domingo anterior ao último de outubro
+    with pytest.raises(ValueError, match="fora das 03h"):
+        ler_alvo(str(p))
+
+
+def test_escolha_do_lag_usa_so_as_primeiras_janelas_e_avalia_nas_demais():
+    from validacao.executar import rodar
+    alvo = alvo_sintetico(dias=90)
+    js = janelas_crescentes(["2022-01-20", "2022-02-10", "2022-03-01", "2022-03-20"], "2022-03-31")
+    r = rodar(alvo, precos_sinteticos(alvo), js)
+    assert r["janelas_escolha"] == ["J1", "J2"] and r["janelas_avaliacao"] == ["J3", "J4"]
+    assert r["melhor_lag_horas"] == min(r["mae_escolha"], key=lambda k: (r["mae_escolha"][k], k))
+    uma = rodar(alvo, precos_sinteticos(alvo), js[:1])
+    assert uma["janelas_escolha"] == uma["janelas_avaliacao"] == ["J1"]

@@ -36,11 +36,14 @@ Observações:
   última janela cobre um dia a menos que o MAE em kWh; `n_sem_preco` nas métricas registra isso.
 - **Preço negativo:** há 29 horas com preço negativo (mínimo de −10,06 €/MWh). Nelas `erro_eur` sai
   negativo, e `erro_eur_total` e `erro_eur_medio` são custo líquido, não soma de valores absolutos.
-  O efeito no total é de 0,009%.
+  Essas horas respondem por 0,009% do custo líquido; somar os valores em módulo daria um total 0,018%
+  maior que o líquido (efeito desprezível).
 - **Hora de pico (H15):** a hora de 4.000 €/MWh (2022-08-17, 18h local) fica nos dados.
   As métricas trazem `erro_eur_total` e `erro_eur_total_sem_pico` (preço < 4.000 €/MWh).
 - **Ordem:** as linhas vêm ordenadas pela chave, e `validar_formato` confere isso.
-- O arquivo traz só a linha de base escolhida (a de menor MAE nas linhas que as duas cobrem).
+- O arquivo traz só a linha de base escolhida (a de menor MAE nas linhas que as duas cobrem, nas janelas de escolha).
   `resultados/baseline_metricas.json` registra as duas, com `janelas_vencidas` (em quantas das 7 janelas
-  cada lag tem o menor MAE). Escolha e avaliação usam as mesmas janelas; o PR-04 deve separá-las.
+  cada lag tem o menor MAE). O lag é escolhido nas primeiras 4 das 7 janelas
+  (J1–J4, abr–nov/2022) e avaliado fora da escolha nas 3 últimas (J5–J7, dez/2022–mai/2023):
+  `mae_kwh_escolha` e `mae_kwh_avaliacao` no JSON. Com mais candidatos, o PR-04 deve manter essa separação.
 - `baseline_metricas.json` tem agregados (sem dados brutos) e é versionado.

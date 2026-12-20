@@ -41,6 +41,8 @@ def janelas_crescentes(cortes: list[str], fim_dados: str) -> list[Janela]:
     cs = [pd.Timestamp(c) for c in cortes]
     if cs != sorted(set(cs)):
         raise ValueError("cortes devem ser crescentes e sem repetição")
+    if pd.Timestamp(fim_dados) < cs[-1]:
+        raise ValueError(f"fim_dados ({fim_dados}) anterior ao último corte ({cs[-1].date()}): janela vazia")
     fins = [c - pd.Timedelta(days=1) for c in cs[1:]] + [pd.Timestamp(fim_dados)]
     return [Janela(f"J{i + 1}", c, f) for i, (c, f) in enumerate(zip(cs, fins))]
 
