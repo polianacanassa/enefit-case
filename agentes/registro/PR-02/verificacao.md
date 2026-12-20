@@ -217,3 +217,60 @@ Nenhum achado crítico ou alto.
 - **Código do PR-03:** fora do escopo, por instrução. Conferi só que os arquivos dele são idênticos aos da `main`.
 - **Ordem das etapas para o auditor:** o último commit que muda código ou doc é o merge `97cffb0`, de 23:33. Esta verificação cobre esse commit. Nenhum QA rodou depois de `99ae8d3` nem do merge. Se o processo exigir QA depois do último código, ou se R4-1, R4-3 ou R4-5 forem corrigidos, falta essa etapa.
 - Tokens e custo desta execução: não medidos.
+
+## Revisão 4b — verificação do delta (97cffb0..HEAD)
+
+HEAD verificado: `4bcd5f2` (igual a `origin/claude/compassionate-dirac-8j0pcq`, árvore limpa). Depois de `git fetch`, `origin/main` (`4daba38`, merge do PR #8 = PR-03) está contido no HEAD: não há commit da `main` por mesclar. Delta: um commit, 5 arquivos (`agentes/registro/PR-02/verificacao.md` +67, `agentes/registro/uso_ia_execucoes.csv` +2, `docs/tratamento.md`, `src/dados/clima.py`, `tests/test_dados_tratamento.py`).
+
+Veredito do delta: **APROVADO COM RESSALVAS**. R4-2 a R4-7 foram aplicados como declarado. O delta só toca doc, docstring, espaçamento e registros. Nenhum achado crítico, alto ou médio novo. Ficam abertos R4-1 (média, de propósito para o QA, que roda em seguida) e um achado baixo novo (R4b-1), que não exige correção antes do merge.
+
+O que foi conferido e bateu:
+
+- **Só doc, docstring e espaçamento no código.** Comparei a AST de `97cffb0` com a do HEAD, sem docstrings: é igual em `src/dados/clima.py` e em `tests/test_dados_tratamento.py`. Em `clima.py` só mudam a docstring do módulo e a de `clima_por_condado`. No teste, a AST é igual até com as docstrings, ou seja, só mudou espaçamento. `git diff 97cffb0..HEAD` não toca `requirements*.txt`, `.gitignore` nem nenhum outro arquivo de `src/` ou `tests/`.
+- **`verificacao.md`:** o delta só acrescenta a seção "Revisão 4", sem remover nada (0 linhas removidas).
+- **Saídas do pipeline iguais.** Rodei o pipeline do HEAD (`git archive HEAD`, `python -I`, saída no scratchpad `rev4b/saida`). Os 10 Parquet têm sha256 igual aos de `data/processado/` e aos da execução de `97cffb0` (`rev4/saida`). O `contagens.json` saiu byte a byte igual ao de `data/processado/`. Contra o de `97cffb0`, a única diferença é `codigo.sha256`.
+- **sha256 do código conferido contra o gravado.** `hash_do_codigo()` sobre o `src/dados` do HEAD limpo e sobre a árvore de trabalho dá `645b9c78dd7f…cb81`, o mesmo valor gravado em `data/processado/contagens.json` (o anterior era `408b7be0…`, mudou por causa de `clima.py`). A saída gravada foi regenerada às 23:43:41–23:44:01, antes do commit `4bcd5f2` (23:44:17), com o código do commit. `test_a_saida_gravada_e_do_codigo_atual` passa.
+- **pytest no repositório real:** 458 passam e 3 xfail (os do PR-01, já conhecidos), em 4 min 25 s.
+- **bandit 1.9.4** `-r src/dados tests/test_dados_tratamento.py` (B101 ignorado por causa dos `assert` de teste): nenhum achado. **pip-audit 2.10.1** `-r requirements.txt -r requirements-dev.txt`: nenhuma vulnerabilidade conhecida. As dependências não mudam no delta. Nenhum segredo nas linhas acrescentadas: as buscas por password, secret, token, api_key, `postgres://`, `KAGGLE_KEY` e NEON só acham texto de relatório.
+- **CSV de uso de IA:** 72 registros, todos com os 10 campos do `processo.md`, e 2 linhas novas no fim (`git diff --numstat`: +2 −0): a do verificador da rev.4 e a do programador (merge + correções).
+
+**Situação de cada correção:**
+
+| Item | Situação | Onde |
+|---|---|---|
+| R4-1 | **aberto** (de propósito, fica para o QA) | `tests/funcionais/test_pr02_funcional.py:667` ainda tem `assert "## 14." in dec`. Seguem também o comentário da `:506` e o nome do teste da `:652`. `git grep "## 14\."` fora de `agentes/registro`: só `decisoes.md:103` (H15) e essa linha. Não conta como falha de processo nesta rodada. |
+| R4-2 | aplicada | `uso_ia_execucoes.csv`, última linha: programador, `claude-sonnet-5-5`, com a nota "merge da main (PR-03) com resolução de conflitos, renumeração da decisão de truncagem para 15 e correção dos achados R4-2 a R4-7". Também entrou a linha do verificador da rev.4. |
+| R4-3 | aplicada | `docs/tratamento.md:25`: "decisões 2 (H13) e 15; H27". No HEAD, nenhum "decisão 14" ou "e 14" sobra em `src`, `docs`, `tests` ou `hipoteses` referindo-se à truncagem (fora o R4-1). |
+| R4-4 | aplicada | `docs/tratamento.md:70` não aponta mais para um achado inexistente. A conta (292 de horário padrão, mais 2 e 2) bate com as linhas 66-68. Ver R4b-1 sobre a atribuição dos 294. |
+| R4-5 | aplicada | `src/dados/clima.py:6-7`: tirou as aspas, avisa "resumos, não citações literais" e cita H03 linhas 9 e 23, que conferem ("Condado 12 (sem ponto) recebe a média nacional em todas."; "média nacional em todas as versões"), além da H04 (linha 52 confere). A citação entre aspas que sobrou, "sem média nacional" da decisão 7, é literal (`decisoes.md:77`). `:60-61`: a docstring de `clima_por_condado` agora traz o aviso dos lags de 48 h e 168 h (264 linhas sem par ou duplicadas), igual a `docs/tratamento.md:49-52`, cujo número eu já tinha conferido nos dados na rev.4. |
+| R4-6 | aplicada | `docs/tratamento.md:173-175`: separa o que a mutação mediu (dois unitários pegam, o de evidência sozinho não pega) do que não foi medido (`test_neve_acumulada_nao_e_negativa` só pega depois de reprocessar; o do `sha256` falha antes). Bate com a rev.3 desta verificação. |
+| R4-7 | aplicada | `tests/test_dados_tratamento.py:145-146`: as duas linhas em branco antes de `def test_previsao_hora_repetida_do_outono_e_mantida_e_sinalizada` (`:147`) voltaram. |
+
+### Achados
+
+| # | Severidade | Checklist | Arquivo:linha | Descrição | Evidência |
+|---|---|---|---|---|---|
+| R4-1 | média (aberto, fica para o QA) | A — afirmações sem evidência (teste) | `tests/funcionais/test_pr02_funcional.py:667`, `:506`, `:652` | Igual à rev.4. Não foi tratado neste delta, como previsto. | `git diff 97cffb0..HEAD -- tests/funcionais` vazio; `:667` `assert "## 14." in dec and "com_neve" in dec`. |
+| R4b-1 | baixa | A — afirmações sem evidência (atribuição) | `docs/tratamento.md:70` | "Uma medição anterior deste PR deu 294 dias e a verificação independente, 292". Os 294 vieram da **primeira verificação independente** e não de uma medição do código ou da doc do PR. A doc só os adotou depois, na rev.1. E "a verificação independente", no singular, não diz qual das verificações deu 292. A frase não cita fonte, mas também não aponta para um lugar errado (que era o problema do R4-4), e o número válido está certo. Corrigir é opcional e não justifica um novo ciclo. | `git log -S "294 dias" -- docs agentes/registro/PR-02`: a primeira ocorrência é `fe0bd18` (verificação, achado 4: "também não vale nesses 294 dias"). Em `docs/tratamento.md`, o número só aparece a partir de `97a6490` (rev.1, linhas 62-63). |
+
+Nenhum achado crítico ou alto.
+
+### Cobertura do checklist (delta)
+
+- **A — Vazamento temporal, junções, cálculos:** nenhuma mudança de código executável (AST igual sem docstrings). As saídas são idênticas byte a byte (10 Parquet e as contagens), então nenhuma regra de corte, junção ou cálculo mudou. O aviso novo na docstring sobre os lags confere com o doc e com a contagem de 264 por lag feita na rev.4.
+- **A — Vazamento na validação:** não se aplica, porque o delta não toca `src/validacao`.
+- **A — Afirmações sem evidência:** as afirmações novas (fontes do condado 12, aviso dos lags, cobertura por mutação, 292 dias) foram conferidas contra os arquivos citados e contra esta verificação. Só resta R4b-1, que é baixo, e R4-1 segue aberto.
+- **A — Tratamentos:** a truncagem segue rastreável à decisão 15 também na tabela-resumo (`docs/tratamento.md:25`).
+- **B — Segredos e `.gitignore`:** nenhum segredo. `.gitignore` não muda no delta.
+- **B — Dependências:** nenhuma nova. pip-audit sem vulnerabilidade.
+- **B — bandit:** nenhum achado.
+- **B — SQL, API e painel, usuário somente leitura, caminhos de entrada, variáveis de ambiente, Docker, GitHub Actions, `.claude/agents/`:** não se aplicam, porque o delta não toca nada disso.
+- **Estilo (sem regra no repositório):** `src/dados/clima.py:6-7` ficaram com 156 e 151 caracteres. Não há configuração de linter no repositório, e outros módulos de `src/dados` já passam de 120. Não registro como achado.
+
+### O que não consegui verificar e por quê
+
+- **Se o merge `97cffb0` e as correções de `4bcd5f2` foram uma única execução.** O CSV traz uma só linha de programador para os dois. Os commits trazem o mesmo `Claude-Session`, o que é compatível com uma execução só, mas o diff não prova isso. Se tiverem sido duas, falta uma linha.
+- **Aprovação humana das decisões 14 (H15) e 15 (truncagem) no portão:** o diff não mostra isso. Cabe ao portão.
+- **Ordem das etapas para o auditor:** esta verificação cobre o último commit de código ou doc (`4bcd5f2`). O QA ainda precisa rodar depois dela, e é ele que deve fechar o R4-1. Se o QA mudar `tests/funcionais/test_pr02_funcional.py`, isso é teste, não código de `src/dados`: o sha256 e as saídas não mudam. Mesmo assim, o delta do QA fica fora desta verificação.
+- **QA rodando em paralelo na mesma árvore:** às 23:50:58 UTC, depois de o meu pytest terminar (23:50:05) e depois do pipeline (23:45), apareceram modificações **não commitadas** em `tests/funcionais/test_pr02_funcional.py` (+3 −3: comentário da `:506` e nome do teste da `:652` passam para 15, e o assert da `:667` vira `"## 15. Truncar" in dec`, que casa com `decisoes.md:111`), em `agentes/registro/PR-02/qa.md` e uma linha de QA no CSV. Pelo texto, isso fecha o R4-1, mas fica fora desta verificação: não está no HEAD e eu não rodei os testes com essa mudança. O pytest e o pipeline desta rodada usaram o conteúdo commitado desse arquivo.
+- Tokens e custo desta execução: não medidos.
