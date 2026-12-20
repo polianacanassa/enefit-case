@@ -1,6 +1,7 @@
 data/
 .env
 *.csv
+!agentes/registro/*.csv
 *.parquet
 models/
 .venv/
