@@ -16,17 +16,18 @@ D = pd.Timestamp("2022-06-10")
 CORTE = pd.Timestamp("2022-06-09 11:00")  # 11h de D-1
 
 
-def _bases():
-    dias = pd.date_range("2022-06-01", "2022-06-14", freq="D")
-    horas = pd.date_range("2022-06-01", "2022-06-14 23:00", freq="h")
+def _bases(inicio="2022-06-01", fim="2022-06-14"):
+    """Bases sintéticas de `inicio` a `fim` (rodadas diárias às 02h, histórico com rótulo UTC+3 e hora local)."""
+    dias = pd.date_range(inicio, fim, freq="D")
+    horas = pd.date_range(inicio, pd.Timestamp(fim) + pd.Timedelta(hours=23), freq="h")
     alvo = pd.DataFrame({"prediction_unit_id": 0, "datetime": horas, "target": 1.0})
     cliente = pd.DataFrame({"county": 0, "date": dias, "installed_capacity": 1.0})
     precos = pd.DataFrame({"forecast_date": horas, "origin_date": horas - pd.Timedelta(days=1), "euros_per_mwh": 1.0})
     gas = pd.DataFrame({"forecast_date": dias, "origin_date": dias - pd.Timedelta(days=1), "lowest_price_per_mwh": 1.0})
-    historico = pd.DataFrame({"county": 0, "datetime": horas, "temperature": 1.0})
-    # rodadas diárias às 02h, 48 h cada uma
+    historico = pd.DataFrame({"county": 0, "datetime_rotulo": horas, "temperature": 1.0})
+    historico["datetime"] = rotulo_para_local(historico["datetime_rotulo"])
     linhas = []
-    for o in pd.date_range("2022-06-05 02:00", "2022-06-13 02:00", freq="D"):
+    for o in pd.date_range(pd.Timestamp(inicio) + pd.Timedelta(days=4, hours=2), pd.Timestamp(fim) - pd.Timedelta(days=1, hours=-2), freq="D"):
         f = pd.date_range(o + pd.Timedelta(hours=1), periods=48, freq="h")
         linhas.append(pd.DataFrame({"county": 0, "origin_datetime": o, "hours_ahead": range(1, 49),
                                     "forecast_datetime": f, "temperature": 1.0}))
@@ -83,28 +84,48 @@ def test_calendario_e_neve_ate_d():
     assert s["calendario"]["data"].max() == D and s["neve"]["dia"].max() == D
 
 
-def _estraga_depois_do_corte(bases):
-    """Troca por lixo os valores de tudo que está depois do que D pode ver e acrescenta linhas do futuro."""
+def _estraga_depois_do_corte(bases, dia):
+    """Troca por lixo os valores de tudo que está depois do que `dia` pode ver."""
+    dia = pd.Timestamp(dia)
     b = {k: v.copy() for k, v in bases.items()}
-    b["alvo"].loc[b["alvo"].datetime >= D - pd.Timedelta(days=1), "target"] = 1e9
-    b["cliente"].loc[b["cliente"].date > D - pd.Timedelta(days=2), "installed_capacity"] = 1e9
-    b["precos"].loc[b["precos"].forecast_date >= D, "euros_per_mwh"] = 1e9
-    b["gas"].loc[b["gas"].forecast_date >= D, "lowest_price_per_mwh"] = 1e9
-    b["historico"].loc[b["historico"].datetime > pd.Timestamp("2022-06-09 10:00"), "temperature"] = 1e9
-    # rodadas de D-2 e anteriores: lixo; rodada de D (saiu depois do corte): lixo e fora da seleção
+    b["alvo"].loc[b["alvo"].datetime >= dia - pd.Timedelta(days=1), "target"] = 1e9
+    b["cliente"].loc[b["cliente"].date > dia - pd.Timedelta(days=2), "installed_capacity"] = 1e9
+    b["precos"].loc[b["precos"].forecast_date >= dia, "euros_per_mwh"] = 1e9
+    b["gas"].loc[b["gas"].forecast_date >= dia, "lowest_price_per_mwh"] = 1e9
+    b["historico"].loc[b["historico"].datetime_rotulo > disp.ultimo_rotulo_historico(dia), "temperature"] = 1e9
+    # só a rodada de D-1 pode ser vista; as outras (de D-2 e anteriores, e a de D) viram lixo
     p = b["previsao"]
-    p.loc[p.origin_datetime != pd.Timestamp("2022-06-09 02:00"), "temperature"] = 1e9
-    b["calendario"].loc[b["calendario"].data > D, "feriado"] = True
-    b["neve"].loc[b["neve"].dia > D, "neve_acumulada_cm"] = 1e9
+    p.loc[p.origin_datetime.dt.normalize() != dia - pd.Timedelta(days=1), "temperature"] = 1e9
+    b["calendario"].loc[b["calendario"].data > dia, "feriado"] = True
+    b["neve"].loc[b["neve"].dia > dia, "neve_acumulada_cm"] = 1e9
     return b
 
 
-@pytest.mark.parametrize("base", ["alvo", "cliente", "precos", "gas", "historico", "previsao", "calendario", "neve"])
-def test_trocar_o_futuro_por_lixo_nao_muda_a_saida(base):
-    bases = _bases()
-    limpo = disp.disponivel_para(D, bases)[base]
-    estragado = disp.disponivel_para(D, _estraga_depois_do_corte(bases))[base]
+# dois dias, para que a prova não dependa do verão (quando hora local = rótulo): junho e janeiro
+CASOS_INVARIANCIA = [("2022-06-10", "2022-06-01", "2022-06-14"), ("2022-01-15", "2022-01-01", "2022-01-25")]
+BASES_DA_FUNCAO = ["alvo", "cliente", "precos", "gas", "historico", "previsao", "calendario", "neve"]
+
+
+@pytest.mark.parametrize("base", BASES_DA_FUNCAO)
+@pytest.mark.parametrize("dia,inicio,fim", CASOS_INVARIANCIA)
+def test_trocar_o_futuro_por_lixo_nao_muda_a_saida(base, dia, inicio, fim):
+    bases = _bases(inicio, fim)
+    limpo = disp.disponivel_para(dia, bases)[base]
+    estragado = disp.disponivel_para(dia, _estraga_depois_do_corte(bases, dia))[base]
+    assert len(limpo) > 0
     pd.testing.assert_frame_equal(limpo.reset_index(drop=True), estragado.reset_index(drop=True))
+
+
+@pytest.mark.parametrize("dia,inicio,fim", CASOS_INVARIANCIA)
+def test_o_lixo_so_aparece_se_a_funcao_vazar(dia, inicio, fim):
+    """Controle: o lixo existe nas bases estragadas, e a saída só o contém se a função deixar o futuro passar."""
+    bases = _estraga_depois_do_corte(_bases(inicio, fim), dia)
+    saida = disp.disponivel_para(dia, bases)
+    for nome, col in (("alvo", "target"), ("cliente", "installed_capacity"), ("precos", "euros_per_mwh"),
+                      ("gas", "lowest_price_per_mwh"), ("historico", "temperature"), ("previsao", "temperature"),
+                      ("neve", "neve_acumulada_cm")):
+        assert (bases[nome][col] == 1e9).any(), f"controle: a base {nome} não tem lixo"
+        assert not (saida[nome][col] == 1e9).any(), f"a saída de {nome} contém dado posterior ao corte"
 
 
 def test_apagar_o_futuro_nao_muda_a_saida():
@@ -112,7 +133,7 @@ def test_apagar_o_futuro_nao_muda_a_saida():
     completo = disp.disponivel_para(D, bases)
     cortado = {
         "alvo": bases["alvo"][bases["alvo"].datetime < D - pd.Timedelta(days=1)],
-        "historico": bases["historico"][bases["historico"].datetime <= pd.Timestamp("2022-06-09 10:00")],
+        "historico": bases["historico"][bases["historico"].datetime_rotulo <= disp.ultimo_rotulo_historico(D)],
         "precos": bases["precos"][bases["precos"].forecast_date < D],
         "previsao": bases["previsao"][bases["previsao"].origin_datetime <= CORTE],
     }
@@ -203,12 +224,3 @@ def test_os_testes_detectam_preco_de_d_entrando():
     certa = disp.disponivel_para(D, b)["precos"]
     errada = b["precos"][b["precos"]["forecast_date"] < D + pd.Timedelta(days=1)]
     assert certa["forecast_date"].max() < D <= errada["forecast_date"].max()
-
-
-def test_trocar_o_futuro_do_historico_por_lixo_no_inverno_nao_muda_a_saida():
-    h = _historico_com_rotulo("2022-01-01", "2022-02-01")
-    limpo = disp.disponivel_para("2022-01-15", {"historico": h})["historico"]
-    lixo = h.copy()
-    lixo.loc[lixo["datetime_rotulo"] > pd.Timestamp("2022-01-14 10:00"), "temperature"] = 1e9
-    estragado = disp.disponivel_para("2022-01-15", {"historico": lixo})["historico"]
-    pd.testing.assert_frame_equal(limpo.reset_index(drop=True), estragado.reset_index(drop=True))

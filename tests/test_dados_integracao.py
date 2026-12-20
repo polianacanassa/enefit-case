@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from dados import disponibilidade as disp
+from dados import pipeline
 
 PASTA = Path(__file__).resolve().parents[1] / "data" / "processado"
 pytestmark = pytest.mark.skipif(not (PASTA / "contagens.json").exists(), reason="rode python -m dados.pipeline")
@@ -14,6 +15,13 @@ pytestmark = pytest.mark.skipif(not (PASTA / "contagens.json").exists(), reason=
 @pytest.fixture(scope="module")
 def contagens():
     return json.loads((PASTA / "contagens.json").read_text())
+
+
+def test_a_saida_gravada_e_do_codigo_atual(contagens):
+    """Os testes abaixo leem os Parquet gravados; se o código mudou depois da última execução, eles não valem nada."""
+    if contagens.get("codigo", {}).get("sha256") != pipeline.hash_do_codigo():
+        pytest.fail("data/processado/ foi gerado por outra versão do código: rode "
+                    "`PYTHONPATH=src python -m dados.pipeline` antes dos testes de integração")
 
 
 def _ler(nome, **kw):
@@ -57,6 +65,14 @@ def test_juncao_estacao_condado_nao_muda_linhas(contagens):
 def test_previsao_sem_radiacao_negativa():
     p = _ler("previsao", columns=["direct_solar_radiation", "surface_solar_radiation_downwards"])
     assert (p.min() >= 0).all()
+
+
+def test_hora_repetida_nas_tabelas_por_condado_permite_juntar_sem_duplicar():
+    h = _ler("historico_condado", columns=["county", "datetime", "ocorrencia", "hora_repetida"])
+    assert int((h["ocorrencia"] == 2).sum()) == 32 and h["hora_repetida"].sum() == 64  # 16 condados × 2 outonos
+    assert not h[~h["hora_repetida"]].duplicated(["county", "datetime"]).any()
+    p = _ler("previsao_condado", columns=["county", "origin_datetime", "forecast_datetime", "hora_repetida"])
+    assert not p[~p["hora_repetida"]].duplicated(["county", "origin_datetime", "forecast_datetime"]).any()
 
 
 def test_condado_12_recebe_media_nacional_e_so_ele():
