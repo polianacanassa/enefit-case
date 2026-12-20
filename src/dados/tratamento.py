@@ -11,6 +11,9 @@ from enefit.tratamento_precos import alinhar_precos_hora_local
 from .fuso import rotulo_para_local
 
 COLUNAS_RADIACAO_PREVISTA = ["direct_solar_radiation", "surface_solar_radiation_downwards"]
+# Precipitação prevista (m de água equivalente): também tem ruído numérico negativo, no mesmo padrão da radiação (decisão 14).
+COLUNAS_PRECIPITACAO_PREVISTA = ["snowfall", "total_precipitation"]
+COLUNAS_TRUNCADAS_EM_ZERO = COLUNAS_RADIACAO_PREVISTA + COLUNAS_PRECIPITACAO_PREVISTA
 
 
 def _ultimo_domingo(ano: int, mes: int) -> pd.Timestamp:
@@ -120,6 +123,9 @@ def tratar_previsao(previsao: pd.DataFrame, mapa: pd.DataFrame) -> tuple[pd.Data
 
     - H13: radiação prevista negativa truncada em zero (`direct_solar_radiation` e
       `surface_solar_radiation_downwards`). Os 2 valores nulos da radiação não são imputados.
+    - Decisão 14 (QA do PR-02): `snowfall` e `total_precipitation` previstos, também com ruído numérico negativo
+      (mínimos de −3,8e-6 e −1,5e-5 m), truncados em zero antes da média por condado, no mesmo padrão da radiação.
+      O histórico não tem valores negativos. Nenhum `com_neve` muda com a truncagem (docs/tratamento.md).
     - Chaves repetidas: dentro de uma rodada (`origin_datetime`), a hora local repetida do outono aparece duas
       vezes com valores diferentes (`hours_ahead` distintos, mesmo `forecast_datetime`). São instantes distintos,
       então nenhuma linha é descartada: ficam com `hora_repetida` = True e `ocorrencia` 1 e 2. A chave única
@@ -132,13 +138,13 @@ def tratar_previsao(previsao: pd.DataFrame, mapa: pd.DataFrame) -> tuple[pd.Data
     if previsao.duplicated(["latitude", "longitude", "origin_datetime", "hours_ahead"]).any():
         raise ValueError("chave (latitude, longitude, origin_datetime, hours_ahead) duplicada na previsão")
     p = previsao.copy()
-    negativos = {c: int((p[c] < 0).sum()) for c in COLUNAS_RADIACAO_PREVISTA}
-    for c in COLUNAS_RADIACAO_PREVISTA:
+    negativos = {c: int((p[c] < 0).sum()) for c in COLUNAS_TRUNCADAS_EM_ZERO}
+    for c in COLUNAS_TRUNCADAS_EM_ZERO:
         p[c] = p[c].clip(lower=0)
     p = _marcar_hora_repetida(p, ["latitude", "longitude", "origin_datetime", "forecast_datetime"], "hours_ahead")
     n_rep = int(p["hora_repetida"].sum())
     p = clima.anexar_condado(p, mapa)
-    return p, {"linhas_entrada": n, "radiacao_negativa_truncada": negativos,
+    return p, {"linhas_entrada": n, "negativos_truncados_em_zero": negativos,
                "radiacao_nula_mantida": int(p["surface_solar_radiation_downwards"].isna().sum()),
                "linhas_hora_repetida_mantidas": n_rep, "chaves_repetidas": n_rep // 2,
                "linhas_saida": len(p)}

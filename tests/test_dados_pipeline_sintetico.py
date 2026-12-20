@@ -100,7 +100,7 @@ def test_hora_repetida_do_outono_e_mantida_e_sinalizada(saida):
     p = _ler(destino, "previsao")
     assert c["previsao"]["linhas_hora_repetida_mantidas"] > 0 and len(p) == c["previsao"]["linhas_entrada"]
     assert (p["direct_solar_radiation"] >= 0).all()  # H13: truncada em zero
-    assert c["previsao"]["radiacao_negativa_truncada"]["direct_solar_radiation"] == len(p)
+    assert c["previsao"]["negativos_truncados_em_zero"]["direct_solar_radiation"] == len(p)
 
 
 def test_chaves_unicas_e_juncao_sem_duplicar_linhas(saida):

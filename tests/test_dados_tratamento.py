@@ -107,7 +107,8 @@ def _prev(origem, horas, lat=58.5, lon=24.7, rad=1.0):
     return pd.DataFrame({
         "latitude": lat, "longitude": lon, "origin_datetime": pd.Timestamp(origem), "hours_ahead": range(1, n + 1),
         "forecast_datetime": pd.to_datetime(list(horas)), "temperature": 0.0,
-        "direct_solar_radiation": rad, "surface_solar_radiation_downwards": rad, "snowfall": 0.0})
+        "direct_solar_radiation": rad, "surface_solar_radiation_downwards": rad, "snowfall": 0.0,
+        "total_precipitation": 0.0})
 
 
 def test_previsao_trunca_radiacao_negativa_em_zero_e_mantem_nulo():
@@ -116,7 +117,30 @@ def test_previsao_trunca_radiacao_negativa_em_zero_e_mantem_nulo():
     saida, c = tratamento.tratar_previsao(p, clima.mapa_estacao_condado(_estacoes()))
     assert (saida["direct_solar_radiation"] == 0).all()
     assert saida["surface_solar_radiation_downwards"].isna().sum() == 1
-    assert c["radiacao_negativa_truncada"] == {"direct_solar_radiation": 3, "surface_solar_radiation_downwards": 2}
+    assert c["negativos_truncados_em_zero"] == {"direct_solar_radiation": 3, "surface_solar_radiation_downwards": 2,
+                                               "snowfall": 0, "total_precipitation": 0}
+
+
+def test_previsao_trunca_neve_e_precipitacao_negativas_em_zero_e_nao_mexe_nos_positivos():
+    p = _prev("2022-01-09 02:00", pd.date_range("2022-01-10", periods=4, freq="h"))
+    p["snowfall"] = [-3.8e-6, 0.0, 0.002, -1e-9]
+    p["total_precipitation"] = [-1.5e-5, 0.001, -2e-6, 0.0]
+    saida, c = tratamento.tratar_previsao(p, clima.mapa_estacao_condado(_estacoes()))
+    assert list(saida["snowfall"]) == [0.0, 0.0, 0.002, 0.0]
+    assert list(saida["total_precipitation"]) == [0.0, 0.001, 0.0, 0.0]
+    assert c["negativos_truncados_em_zero"]["snowfall"] == 2 and c["negativos_truncados_em_zero"]["total_precipitation"] == 2
+
+
+def test_media_por_condado_da_neve_prevista_nao_fica_negativa_depois_da_truncagem():
+    # duas estações do mesmo condado: uma com ruído negativo; sem truncar, a média por condado seria negativa
+    est = pd.DataFrame({"county_name": ["A", "A"], "longitude": [24.7, 24.8], "latitude": [58.5, 58.5], "county": [0.0, 0.0]})
+    a = _prev("2022-01-09 02:00", pd.date_range("2022-01-10", periods=2, freq="h"), lat=58.5, lon=24.7)
+    b = _prev("2022-01-09 02:00", pd.date_range("2022-01-10", periods=2, freq="h"), lat=58.5, lon=24.8)
+    a["snowfall"], b["snowfall"] = -3.8e-6, 0.0
+    saida, _ = tratamento.tratar_previsao(pd.concat([a, b], ignore_index=True), clima.mapa_estacao_condado(est))
+    c = clima.clima_por_condado(saida, ["origin_datetime", "hours_ahead", "forecast_datetime"], ["snowfall"],
+                                ["origin_datetime", "forecast_datetime"])
+    assert (c["snowfall"] >= 0).all()
 
 
 def test_previsao_hora_repetida_do_outono_e_mantida_e_sinalizada():
