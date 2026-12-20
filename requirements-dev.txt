@@ -1,0 +1,2 @@
+# Dependências de desenvolvimento (testes e auditoria do processo)
+pytest
