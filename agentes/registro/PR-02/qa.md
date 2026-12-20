@@ -1,6 +1,6 @@
 # QA — PR-02
 
-Veredito: APROVADO COM RESSALVAS
+Veredito: APROVADO
 
 Branch `claude/compassionate-dirac-8j0pcq` (HEAD b789180, revisão 2). Arquivo de testes: `tests/funcionais/test_pr02_funcional.py`
 (38 testes, 37 passam, 1 falha de propósito = achado de código). Saída tratada gerada pelo QA numa pasta temporária
@@ -73,3 +73,37 @@ O rascunho tinha 4 falhas. Três eram erro do teste, uma é erro do código.
 - `docs/tratamento.md` e a saída conferem entre si em todos os números testados (528, 448, 790.274, 61.559, 41.682, 896, 4 duplicatas).
 - As pendências de leitura da tabela do `CLAUDE.md` (histórico por `data_block_id`, `hours_ahead` 22–45 vs 23–46, preço do dia D-1) seguem para o portão, como o próprio doc declara; o QA verificou que o código segue o que o doc afirma.
 - Não revisei segurança (verificador) e não alterei código do PR.
+
+## Revisão 3 — QA do delta
+
+Delta avaliado: `git diff 7569f79..HEAD` (decisão 14: `snowfall` e `total_precipitation` previstos truncados em zero em `tratar_previsao`).
+Saída do pipeline regenerada do zero (`--saida` no scratchpad, `saida_qa3`), com `codigo.sha256` e contagens iguais às de `data/processado/`.
+Dados lidos como dados (CSV com `usecols`, uma geração de saída por sessão); nada executável veio de `data/extraido/`.
+
+### Status do teste que estava vermelho
+`test_neve_acumulada_nao_e_negativa` **passa sem ter sido editado**. `git diff 7569f79 -- tests/funcionais/` contém só acréscimos
+(166 linhas inseridas, 0 removidas): os 7 testes novos abaixo e `import numpy`. O achado de código (180 condado-dias com neve acumulada
+entre −0,0019 e 0 cm) está resolvido.
+
+### Critérios afetados e testes novos (recalculados direto dos CSV brutos, sem importar funções de tratamento)
+| Critério | Teste | Resultado |
+|---|---|---|
+| (a) negativos no bruto = 36.466 (`snowfall`) e 79.808 (`total_precipitation`), iguais a `contagens.json`; previsão ≥ 0; positivos inalterados; negativos viram 0; nulos mantidos; ruído > −1e-3 | `test_r3_a_negativos_no_bruto_e_truncagem_na_previsao` | passou |
+| (b) `previsao_condado` ≥ 0 e igual à média por condado das estações truncadas (489.216 linhas, inclusive condado 12 = média das 112) | `test_r3_b_truncagem_por_estacao_antes_da_media_por_condado` | passou |
+| (b) dois condado-horas com estação negativa por coluna: saída = média das truncadas e > média das brutas | `test_r3_b_condado_hora_conferido_contra_o_bruto[snowfall / total_precipitation]` | passou (2) |
+| (c) histórico sem negativos e valores idênticos ao bruto (`rain`, `snowfall`, `temperature`, `shortwave_radiation`) | `test_r3_c_historico_sem_negativos_e_nao_alterado` | passou |
+| (d) `com_neve` = acumulada ≥ 1 cm; 49,4% em nov–mar com e sem truncagem; nenhum `com_neve` muda; 2.815 de 10.192 condado-dias mudam (máx. 0,0023 cm); 180 negativos sem a truncagem (mín. −0,0019) | `test_r3_d_com_neve_e_contagem_de_inverno_permanecem` | passou |
+| (e) decisão 14 e `docs/tratamento.md` citam 36.466, 79.808, 2.815, 10.192, 0,0023, 49,4%, 180, −3,8e-6 e −1,5e-5, todos conferidos com o medido | `test_r3_e_decisao_14_e_doc_batem_com_os_numeros_medidos` | passou |
+
+Observações do QA, sem achado de código:
+- Um erro do meu primeiro rascunho: dois testes falharam por escolhas minhas (limiar de mudança 1e-9 contava 2.814 em vez de 2.815, e a
+  deduplicação do histórico por chave não bate com as 4 linhas descartadas pela decisão 1). Ajustei os testes novos (piso de ruído 1e-12 e
+  exclusão das chaves repetidas do bruto). O código estava certo; nenhum teste antigo foi tocado.
+- A reconstrução da neve sem truncagem reproduz exatamente `neve_prev_cm` gravada (atol 1e-9), o que valida a regra de seleção da rodada de D-1.
+- A truncagem tem viés positivo pequeno por construção (média das truncadas ≥ média das brutas), já registrado na decisão 14.
+
+### Regressão
+- Suíte funcional inteira: **128 passaram, 3 xfail** (os xfail são do PR-01), 1 min 35 s.
+- `pytest tests --ignore=tests/funcionais` (suíte do PR e demais): **204 passaram**.
+
+Veredito: APROVADO. O único ressalva da revisão 2 (teste vermelho) foi resolvido e justificado (decisão 14); sem novos achados.

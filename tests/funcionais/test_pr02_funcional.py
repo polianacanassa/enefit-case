@@ -13,6 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -499,3 +500,168 @@ def test_requirements_lista_as_dependencias_usadas():
     for pacote in ["pandas", "pyarrow", "numpy", "holidays"]:
         assert pacote in txt, pacote
     assert "holidays==" in txt  # versão fixada (gravada em versao_holidays)
+
+
+# ======================================================================================================
+# Revisão 3 (decisão 14): truncagem em zero de `snowfall` e `total_precipitation` previstos.
+# As referências saem dos CSV brutos (pandas puro, sem importar as funções de tratamento). Memória: só as colunas
+# necessárias, e um único cálculo pesado por sessão (fixture `prec`).
+# ======================================================================================================
+COLS_PREC = ["snowfall", "total_precipitation"]
+
+
+@pytest.fixture(scope="session")
+def prec(t):
+    """Bruto da previsão (colunas de precipitação) e a média por condado, com e sem truncagem, chaveada como a saída."""
+    if not TEM_DADOS:
+        pytest.skip("data/extraido/ ausente")
+    p = pd.read_csv(BRUTO / "forecast_weather.csv",
+                    usecols=["latitude", "longitude", "origin_datetime", "hours_ahead", *COLS_PREC],
+                    parse_dates=["origin_datetime"])
+    est = pd.read_csv(BRUTO / "weather_station_to_county_mapping.csv").dropna(subset=["county"])
+    est["la"], est["lo"] = est["latitude"].round(1), est["longitude"].round(1)
+    est["county"] = est["county"].astype(int)
+    q = p.assign(la=p["latitude"].round(1), lo=p["longitude"].round(1))
+    q = q.merge(est[["la", "lo", "county"]], on=["la", "lo"], how="inner")
+    for c in COLS_PREC:
+        q[c + "_t"] = q[c].clip(lower=0)
+    chave = ["county", "origin_datetime", "hours_ahead"]
+    med = q.groupby(chave)[[*COLS_PREC, *[c + "_t" for c in COLS_PREC]]].mean()
+    # condado 12 (sem estação): média das 112 estações
+    nac = p.assign(**{c + "_t": p[c].clip(lower=0) for c in COLS_PREC})
+    nac = nac.groupby(["origin_datetime", "hours_ahead"])[[*COLS_PREC, *[c + "_t" for c in COLS_PREC]]].mean()
+    nac["county"] = 12
+    nac = nac.reset_index().set_index(chave)
+    med = pd.concat([med.reset_index().assign(county=lambda d: d["county"].astype(int)).set_index(chave), nac])
+    return {"bruto": p, "med": med}
+
+
+@pula
+def test_r3_a_negativos_no_bruto_e_truncagem_na_previsao(saida, t, prec):
+    b, s = prec["bruto"], t["previsao"]
+    neg = {c: int((b[c] < 0).sum()) for c in COLS_PREC}
+    assert neg == {"snowfall": 36466, "total_precipitation": 79808}
+    cont = json.loads((saida / "contagens.json").read_text())["previsao"]["negativos_truncados_em_zero"]
+    assert cont["snowfall"] == 36466 and cont["total_precipitation"] == 79808
+    assert cont["direct_solar_radiation"] == 61559 and cont["surface_solar_radiation_downwards"] == 41682
+    # alinha saída e bruto pela chave (latitude, longitude, origem, hours_ahead), não pela posição
+    k = ["latitude", "longitude", "origin_datetime", "hours_ahead"]
+    m = b.merge(s[[*k, *COLS_PREC]], on=k, how="inner", suffixes=("_b", "_s"), validate="1:1")
+    assert len(m) == len(b) == len(s) == 3424512
+    for c in COLS_PREC:
+        assert (s[c].dropna() >= 0).all()
+        x, y = m[c + "_b"], m[c + "_s"]
+        assert x.isna().sum() == y.isna().sum()
+        pos = x > 0
+        assert (y[pos] == x[pos]).all()                     # positivos inalterados
+        assert (y[x < 0] == 0).all()                        # negativos viram zero
+        assert (y == 0).sum() - (x == 0).sum() == neg[c]    # nenhum zero a mais além dos truncados
+        assert (x[x < 0] > -1e-3).all()                     # ruído numérico, não neve/chuva real
+
+
+@pula
+def test_r3_b_truncagem_por_estacao_antes_da_media_por_condado(t, prec):
+    pc, med = t["previsao_condado"], prec["med"]
+    for c in COLS_PREC:
+        assert (pc[c].dropna() >= 0).all()
+    chave = ["county", "origin_datetime", "hours_ahead"]
+    x = pc[[*chave, *COLS_PREC]].set_index(chave).join(med, rsuffix="_ref", how="left", lsuffix="")
+    assert len(x) == len(pc) == 489216 and x[[c + "_t" for c in COLS_PREC]].notna().all().all()
+    for c in COLS_PREC:
+        assert np.allclose(x[c].to_numpy(), x[c + "_t"].to_numpy(), rtol=1e-9, atol=1e-15)
+    for c in COLS_PREC:  # truncar antes da média nunca reduz o valor (a média das brutas é um piso)
+        assert (x[c] >= x[c + "_ref"] - 1e-15).all()
+
+
+@pula
+@pytest.mark.parametrize("coluna", COLS_PREC)
+def test_r3_b_condado_hora_conferido_contra_o_bruto(t, prec, coluna):
+    """Dois condado-horas em que alguma estação tinha valor negativo: a saída é a média das estações truncadas, que
+    difere da média das brutas (provando que a truncagem é por estação, antes da média)."""
+    pc, med = t["previsao_condado"], prec["med"]
+    d = med[(med[coluna + "_t"] - med[coluna]) > 1e-12]
+    d = d[d.index.get_level_values("county") != 12]
+    assert len(d) > 0
+    for idx in [d.index[0], d.index[len(d) // 2]]:
+        cond, origem, h = idx
+        ref = pc[(pc["county"] == cond) & (pc["origin_datetime"] == origem) & (pc["hours_ahead"] == h)]
+        assert len(ref) == 1
+        assert ref[coluna].iloc[0] == pytest.approx(d.loc[idx, coluna + "_t"], rel=1e-9, abs=1e-15)
+        assert ref[coluna].iloc[0] > d.loc[idx, coluna]       # a média das brutas seria menor
+        assert ref[coluna].iloc[0] >= 0
+
+
+@pula
+def test_r3_c_historico_sem_negativos_e_nao_alterado(t):
+    cols = ["datetime", "latitude", "longitude", "rain", "snowfall", "temperature", "shortwave_radiation"]
+    b = pd.read_csv(BRUTO / "historical_weather.csv", usecols=cols)
+    for c in ["rain", "snowfall", "shortwave_radiation"]:
+        assert (b[c].dropna() >= 0).all()                         # o bruto não tem negativos
+    h = t["historico"]
+    for c in ["rain", "snowfall", "shortwave_radiation"]:
+        assert (h[c].dropna() >= 0).all()
+    # nenhum valor mudou: mesma chave de rótulo bruto, mesmos valores (4 duplicatas do bruto descartadas)
+    chave_b = ["datetime", "latitude", "longitude"]
+    duplicadas = b.duplicated(chave_b, keep=False)         # chaves repetidas no CSV bruto: tratadas à parte (decisão 1)
+    b = b[~duplicadas]
+    h = h.assign(datetime=h["datetime_rotulo"].astype(str)) if h["datetime_rotulo"].dtype == object else \
+        h.assign(datetime=h["datetime_rotulo"].dt.strftime("%Y-%m-%d %H:%M:%S"))
+    m = b.merge(h[["datetime", "latitude", "longitude", "rain", "snowfall", "temperature", "shortwave_radiation"]],
+                on=["datetime", "latitude", "longitude"], suffixes=("_b", "_h"), validate="1:1")
+    assert len(m) == len(b) == 1710802 - int(duplicadas.sum())
+    for c in ["rain", "snowfall", "temperature", "shortwave_radiation"]:
+        x, y = m[c + "_b"], m[c + "_h"]
+        assert (x.isna() == y.isna()).all() and (x.dropna() == y.dropna()).all(), c
+    assert t["historico"].shape[0] == 1710798
+
+
+def _neve_sem_truncagem(t, prec):
+    """Neve acumulada recalculada sem a truncagem: troca a neve prevista (cm) pela média das estações brutas."""
+    pc = t["previsao_condado"][["county", "origin_datetime", "hours_ahead", "forecast_datetime"]].copy()
+    chave = ["county", "origin_datetime", "hours_ahead"]
+    pc = pc.join(prec["med"][["snowfall", "snowfall_t"]], on=chave)
+    pc = pc[pc["origin_datetime"].dt.normalize() + pd.Timedelta(days=1) == pc["forecast_datetime"].dt.normalize()]
+    pc["dia"] = pc["forecast_datetime"].dt.normalize()
+    soma = pc.groupby(["county", "dia"])[["snowfall", "snowfall_t"]].sum() * 1000.0
+    n = t["neve"].set_index(["county", "dia"])
+    j = n.join(soma, how="left").fillna({"snowfall": 0.0, "snowfall_t": 0.0})
+    return j
+
+
+@pula
+def test_r3_d_com_neve_e_contagem_de_inverno_permanecem(t, prec):
+    n = t["neve"]
+    assert len(n) == 10192
+    assert (n["com_neve"] == (n["neve_acumulada_cm"] >= 1.0)).all()
+    inverno = n[n["dia"].dt.month.isin([11, 12, 1, 2, 3])]
+    assert round(100 * inverno["com_neve"].mean(), 1) == 49.4
+    j = _neve_sem_truncagem(t, prec)
+    # a reconstrução da parte prevista reproduz a coluna gravada (valida a regra de seleção da rodada)
+    assert np.allclose(j["snowfall_t"], j["neve_prev_cm"], rtol=1e-9, atol=1e-9)
+    sem = j["neve_acumulada_cm"] - j["snowfall_t"] + j["snowfall"]
+    assert ((sem >= 1.0) == j["com_neve"]).all()                 # nenhum com_neve muda
+    assert round(100 * (sem[inverno.set_index(["county", "dia"]).index] >= 1.0).mean(), 1) == 49.4
+    diff = (j["neve_acumulada_cm"] - sem).abs()
+    assert int((diff > 1e-12).sum()) == 2815  # 1e-12: piso do ruído de ponto flutuante
+    assert diff.max() < 0.003 and round(diff.max(), 4) == 0.0023
+    assert int((sem < 0).sum()) == 180 and sem.min() < 0 and round(sem.min(), 4) == -0.0019
+    assert (j["neve_acumulada_cm"] >= 0).all()
+
+
+@pula
+def test_r3_e_decisao_14_e_doc_batem_com_os_numeros_medidos(prec, t):
+    br = lambda v: f"{v:,}".replace(",", ".")
+    b = prec["bruto"]
+    n_s, n_p = int((b["snowfall"] < 0).sum()), int((b["total_precipitation"] < 0).sum())
+    dec = (RAIZ / "hipoteses" / "decisoes.md").read_text()
+    doc = (RAIZ / "docs" / "tratamento.md").read_text()
+    j = _neve_sem_truncagem(t, prec)
+    sem = j["neve_acumulada_cm"] - j["snowfall_t"] + j["snowfall"]
+    mudou = int(((j["neve_acumulada_cm"] - sem).abs() > 1e-12).sum())
+    dmax = f"{(j['neve_acumulada_cm'] - sem).abs().max():.4f}".replace(".", ",")
+    for texto in (dec, doc):
+        for esperado in [br(n_s), br(n_p), br(mudou), br(len(j)), dmax, "49,4%", "180"]:
+            assert esperado in texto, esperado
+    assert "−3,8e-6" in dec and "−1,5e-5" in dec
+    assert round(b["snowfall"].min() * 1e6, 1) == -3.8 and round(b["total_precipitation"].min() * 1e5, 1) == -1.5
+    assert "## 14." in dec and "com_neve" in dec
