@@ -1,2 +1,2 @@
 # Dependências de desenvolvimento (testes e auditoria do processo)
-pytest
+pytest>=8,<10

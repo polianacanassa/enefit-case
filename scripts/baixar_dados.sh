@@ -3,7 +3,7 @@
 #
 # Autenticação (nenhuma credencial fica no código):
 #   - na nuvem, o proxy da sessão autentica a chamada;
-#   - localmente, se KAGGLE_API_TOKEN existir no ambiente, ele vai como
+#   - localmente, se KAGGLE_API_TOKEN existir no ambiente (ou no .env da raiz), ele vai como
 #     "Authorization: Bearer". O token é passado ao curl por stdin (--config -),
 #     para não aparecer na lista de processos.
 #
@@ -17,6 +17,12 @@ ZIP="$RAIZ/data/raw/enefit.zip"
 DESTINO="$RAIZ/data/extraido"
 
 mkdir -p "$(dirname "$ZIP")" "$DESTINO"
+
+# Se o token não veio do ambiente, procura no .env da raiz. O arquivo NÃO é executado
+# (nada de "source"): só a linha KAGGLE_API_TOKEN=... é lida, sem aspas nem CR.
+if [[ -z "${KAGGLE_API_TOKEN:-}" && -f "$RAIZ/.env" ]]; then
+  KAGGLE_API_TOKEN="$(grep -m1 -E '^KAGGLE_API_TOKEN=' "$RAIZ/.env" | cut -d= -f2- | tr -d '\r"'"'" || true)"
+fi
 
 echo "Baixando para $ZIP ..."
 # Baixa para um arquivo temporário e só renomeia no sucesso: um download
