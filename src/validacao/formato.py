@@ -12,6 +12,9 @@ COLUNAS_SAIDA = [
 ]
 
 
+CHAVE_SAIDA = ["data", "hora", "condado", "is_business", "product_type", "is_consumption"]
+
+
 def para_formato_saida(df: pd.DataFrame) -> pd.DataFrame:
     """Converte o resultado de `adicionar_erros` para as colunas fixas do arquivo."""
     s = pd.DataFrame(
@@ -29,7 +32,7 @@ def para_formato_saida(df: pd.DataFrame) -> pd.DataFrame:
             "erro_eur": df["erro_eur"].astype("float64"),
         }
     )
-    return s.sort_values(["data", "hora", "condado", "is_business", "product_type", "is_consumption"], ignore_index=True)
+    return s.sort_values(CHAVE_SAIDA, ignore_index=True)
 
 
 def validar_formato(s: pd.DataFrame) -> None:
@@ -56,8 +59,10 @@ def validar_formato(s: pd.DataFrame) -> None:
     esperado = s["erro_kwh"].abs() * s["preco_eur_mwh"] / 1000
     if not (s.loc[ok, "erro_eur"] - esperado[ok]).abs().le(1e-9).all() or s.loc[~ok, "erro_eur"].notna().any():
         raise ValueError("erro_eur deve ser |erro_kwh| × preco_eur_mwh ÷ 1000 (nulo sem preço)")
-    if s.duplicated(["data", "hora", "condado", "is_business", "product_type", "is_consumption"]).any():
+    if s.duplicated(CHAVE_SAIDA).any():
         raise ValueError("chave (data, hora, segmento, is_consumption) duplicada")
+    if not s[CHAVE_SAIDA].equals(s[CHAVE_SAIDA].sort_values(CHAVE_SAIDA, ignore_index=True)):
+        raise ValueError("linhas fora de ordem pela chave (data, hora, condado, is_business, product_type, is_consumption)")
 
 
 def gravar(s: pd.DataFrame, caminho: str) -> None:
