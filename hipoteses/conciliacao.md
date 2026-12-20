@@ -60,4 +60,68 @@ Correspondências mais fracas, a decidir na aprovação:
 - **Tensão registrada:** F3 e H01 divergem. A fase 0 já mediu a correlação sem deslocamento e H01 só confirma com deslocamento. Resolver antes de H03, H05, H07 e H12, que dependem de H01.
 - **Dependências entre listas:** F5 (unidade do alvo) condiciona H08; F8 condiciona a leitura de H07, H09 e H11; F14 condiciona H07; H02 e H01 condicionam F2 e F3.
 - **Hipóteses que os dados provavelmente não permitem responder:** F11, F24 e F26. A própria fase 0 reconhece o limite de F11.
-- **Pendências:** todas as hipóteses seguem com status de proposta. Nenhuma foi aprovada, e nenhum teste deve rodar antes do portão da hipótese.
+- **Pendências (no momento da conciliação):** todas as hipóteses estavam com status de proposta. O portão da hipótese está registrado abaixo.
+
+## Decisão do portão
+
+Decisão humana do portão da hipótese, registrada em 2026-12-20. Nenhum teste foi rodado nesta etapa: só os arquivos de hipótese foram ajustados.
+
+### Lista final: 26 hipóteses, todas com status `aprovada`
+
+**Combinadas (ID H mantido, F citado na Origem):**
+
+| ID | Combina com | Observação |
+| --- | --- | --- |
+| H01 | F3 | Reescrita como teste de confirmação: deslocamentos de −3 a +3 h, previsão e medido separados, inverno e verão separados. Refuta se o melhor deslocamento for zero em ambas as estações. A observação da fase 0 (correlação máxima sem deslocamento) só definiu a margem de desempate de 0,01. |
+| H02 | F2 | Teste explícito de CET/CEST nos preços. |
+| H04 | F10 | |
+| H05 | F1 | |
+| H06 | F6 | Parte A (efeito dos degraus) e parte B (natureza das quedas), cada uma com critério próprio. |
+| H07 | F15 | |
+| H08 | F17 | Acrescenta a razão preço das horas caras ÷ mediana. |
+| H09 | F13 | Cobre empresas e residenciais, com painel balanceado para separar comportamento de composição. |
+| H10 | F19 | |
+
+**Mantidas só do pesquisador:** H03, H11 (calendário pela biblioteca Python `holidays`, país EE), H12.
+
+**Novas a partir da fase 0 (H13 em diante), com critérios escritos:**
+
+| ID | Origem | ID | Origem |
+| --- | --- | --- | --- |
+| H13 | F4 | H20 | F16 |
+| H14 | F5 | H21 | F18 |
+| H15 | F7 | H22 | F20 |
+| H16 | F8 | H23 | F22 |
+| H17 | F9 | H24 | F25 |
+| H18 | F12 | H25 | F26 |
+| H19 | F14 | H26 | F27 |
+
+H25 (F26) tem o critério escrito como "compatível com", e o resultado não prova que um segmento é condomínio.
+
+### Sequenciais (a segunda só roda se a primeira confirmar)
+
+| Primeira | Segunda | Registrado em |
+| --- | --- | --- |
+| H08 (F17) | H23 (F22) | H08 e H23 |
+| H19 (F14) | H07 (F15) | H19 e H07 |
+| H18 (F12) | H24 (F25) | H18 e H24 |
+| H04 (F10) | H17 (F9) | H04 e H17 |
+
+### Nível
+
+- **A:** H01, H02, H05, H06, H10, H13 (F4), H14 (F5), H16 (F8), H18 (F12).
+- **B:** H03, H04, H11, H12, H22 (F20), H24 (F25).
+- **C:** H07, H08, H09, H15 (F7), H17 (F9), H19 (F14), H20 (F16), H21 (F18), H23 (F22), H25 (F26), H26 (F27).
+
+### Fora da lista
+
+- **F21 não vira hipótese.** Requisito de validação do PR-03: a validação deve incluir primavera e verão, porque é aí que estão o maior erro absoluto e a maior capacidade instalada; uma validação só de inverno subestimaria o erro.
+- **Saem F11, F23 e F24**, por baixo impacto para o case.
+
+## Observações
+
+O pesquisador cobriu pouco o consumo, que é o alvo obrigatório do case. Na lista original, só H07, H09 e H11 têm o consumo como alvo principal, e H10 mistura os dois alvos. As causas candidatas abaixo ficam para investigar, sem correção agora:
+
+1. O prompt do pesquisador não diz que o modelo obrigatório é o de consumo.
+2. Quase todas as anomalias visíveis nos dados são de produção (valores noturnos, zeros de inverno, capacidade, radiação, fuso), e a exploração parte das anomalias.
+3. Na fase 0, houve direção humana sobre o consumo (F12, F13, F24 a F27), e o pesquisador rodou sem diálogo.
