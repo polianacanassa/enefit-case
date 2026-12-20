@@ -1,8 +1,8 @@
 """Linha de base: a mesma hora `lag_horas` antes, no mesmo segmento e mesmo `is_consumption`.
 
 Com lag >= 48 h a fonte é sempre de D-2 ou antes, o que respeita o relógio dos dados. Lag menor é
-vazamento e levanta ValueError. A coluna `data_alvo_usada` guarda a data da fonte de cada previsão,
-para auditar o relógio.
+vazamento e levanta ValueError. A coluna `data_alvo_usada` vem da própria linha-fonte que entrou na
+junção (não é recalculada a partir do lag), e `verificar_relogio` a confere contra D-2.
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ def prever_lag(alvo: pd.DataFrame, janelas: list[Janela], lag_horas: int) -> pd.
     if lag_horas < LAG_MINIMO_HORAS:
         raise ValueError(f"lag de {lag_horas} h < {LAG_MINIMO_HORAS} h: vazamento (alvo só vai até D-2)")
     fonte = alvo[CHAVE + ["datetime", "target"]].copy()
+    fonte["data_alvo_usada"] = fonte["datetime"].dt.normalize()  # data da linha-fonte, antes do deslocamento
     fonte["datetime"] = fonte["datetime"] + pd.Timedelta(hours=lag_horas)
     fonte = fonte.rename(columns={"target": "previsto_kwh"})
     partes = []
@@ -30,7 +31,6 @@ def prever_lag(alvo: pd.DataFrame, janelas: list[Janela], lag_horas: int) -> pd.
         av = av.assign(janela=j.nome)
         partes.append(av.merge(fonte, on=CHAVE + ["datetime"], how="inner"))
     saida = pd.concat(partes, ignore_index=True)
-    saida["data_alvo_usada"] = (saida["datetime"] - pd.Timedelta(hours=lag_horas)).dt.normalize()
     verificar_relogio(saida)
     return saida
 

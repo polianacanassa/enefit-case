@@ -1,7 +1,8 @@
 """Leitura mínima do `train.csv` (provisória: o PR-04 troca por `src/dados/`).
 
-Descarta as linhas com `target` nulo (528 linhas dos dias de troca de horário, decisão 3 de
-`hipoteses/decisoes.md`, H02). Não corrige mais nada.
+Descarta as linhas com `target` nulo (528 linhas das 03h dos dias de troca de horário, decisão 3 de
+`hipoteses/decisoes.md`, H02). Qualquer nulo fora das 03h do último domingo de março ou de outubro
+levanta ValueError, em vez de ser descartado em silêncio. Não corrige mais nada.
 """
 from __future__ import annotations
 
@@ -12,10 +13,28 @@ CHAVE = SEGMENTO + ["is_consumption"]
 COLUNAS = CHAVE + ["datetime", "target"]
 
 
+def _ultimo_domingo(ano: int, mes: int) -> pd.Timestamp:
+    ultimo = pd.Timestamp(year=ano, month=mes, day=31)
+    return (ultimo - pd.Timedelta(days=(ultimo.day_of_week + 1) % 7)).normalize()
+
+
+def verificar_nulos_da_troca(df: pd.DataFrame) -> None:
+    """Os únicos nulos aceitos são os das 03h do último domingo de março e de outubro (H02)."""
+    nulos = df.loc[df["target"].isna(), "datetime"]
+    dia = nulos.dt.normalize()
+    esperado = (nulos.dt.hour == 3) & (
+        (dia == dia.map(lambda d: _ultimo_domingo(d.year, 3))) | (dia == dia.map(lambda d: _ultimo_domingo(d.year, 10)))
+    )
+    if not esperado.all():
+        raise ValueError(f"{int((~esperado).sum())} alvos nulos fora das 03h dos dias de troca de horário")
+
+
 def ler_alvo(caminho: str) -> pd.DataFrame:
     """Lê `train.csv` e devolve só as colunas de chave, `datetime` e `target` (kWh, H14), sem nulos."""
     df = pd.read_csv(caminho, usecols=COLUNAS, parse_dates=["datetime"])
-    df = df[COLUNAS].dropna(subset=["target"])
+    df = df[COLUNAS]
+    verificar_nulos_da_troca(df)
+    df = df.dropna(subset=["target"])
     if df.duplicated(CHAVE + ["datetime"]).any():
         raise ValueError("train.csv com (segmento, is_consumption, datetime) duplicado")
     return df.sort_values(CHAVE + ["datetime"], ignore_index=True)
