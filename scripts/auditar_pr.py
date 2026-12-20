@@ -33,7 +33,7 @@ AGENTE_DA_ETAPA = {"tarefa.md": "programador", "verificacao.md": "verificador", 
 
 PADRAO_PR = re.compile(r"PR-\d{2,}")
 PADRAO_VEREDITO = re.compile(
-    r"^Veredito:\s*(APROVADO COM RESSALVAS|APROVADO|REPROVADO)\s*$", re.MULTILINE
+    r"^Veredito:[ \t]*(APROVADO COM RESSALVAS|APROVADO|REPROVADO)[ \t]*$", re.MULTILINE
 )
 PADRAO_HIPOTESE = re.compile(r"\bH\d{2}\b")
 PADRAO_STATUS = re.compile(r"^Status:\s*(\S+)", re.MULTILINE)
@@ -72,8 +72,9 @@ def checar_arquivos(pasta: Path) -> Checagem:
 def ler_veredito(arquivo: Path) -> str | None:
     if not arquivo.is_file():
         return None
-    m = PADRAO_VEREDITO.search(arquivo.read_text(encoding="utf-8"))
-    return m.group(1) if m else None
+    # Dois vereditos diferentes no mesmo arquivo é ambiguidade: vale como inválido.
+    achados = set(PADRAO_VEREDITO.findall(arquivo.read_text(encoding="utf-8")))
+    return achados.pop() if len(achados) == 1 else None
 
 
 def checar_vereditos(pasta: Path) -> Checagem:
@@ -84,7 +85,7 @@ def checar_vereditos(pasta: Path) -> Checagem:
             continue
         v = ler_veredito(pasta / nome)
         if v is None:
-            detalhes.append(f"{nome}: veredito ausente ou inválido")
+            detalhes.append(f"{nome}: veredito ausente, inválido ou conflitante")
         elif v == "REPROVADO":
             detalhes.append(f"{nome}: veredito REPROVADO (o PR volta para o programador)")
     return Checagem("Vereditos válidos e sem reprovação", not detalhes, detalhes)
@@ -132,19 +133,24 @@ def checar_testes(raiz: Path, comando: list[str]) -> Checagem:
 
 
 def proibido(caminho: str) -> bool:
+    """data/ na raiz (a regra do .gitignore e do CLAUDE.md) ou qualquer .env, menos o exemplo."""
     partes = Path(caminho).parts
     nome = partes[-1] if partes else ""
-    return "data" in partes[:-1] or nome == ".env"
+    na_pasta_data = len(partes) > 1 and partes[0] == "data"
+    return na_pasta_data or nome == ".env" or (nome.startswith(".env.") and nome != ".env.example")
 
 
 def checar_diff(raiz: Path, base: str) -> Checagem:
     nome = "Diff sem data/ nem .env"
+    if base.startswith("-"):  # evitaria virar opção do git
+        return Checagem(nome, False, [f"base inválida: {base!r}"])
     arquivos: set[str] = set()
     for refs in ([f"{base}...HEAD"], ["HEAD"]):  # commits da branch; alterações não commitadas
-        r = _git(raiz, "diff", "--name-only", *refs)
+        # -z: caminhos crus, separados por NUL (sem aspas nem escapes em nomes com acento).
+        r = _git(raiz, "diff", "--name-only", "-z", *refs, "--")
         if r.returncode != 0:
             return Checagem(nome, False, [f"git diff {refs[0]} falhou: {r.stderr.strip()}"])
-        arquivos.update(r.stdout.split())
+        arquivos.update(a for a in r.stdout.split("\0") if a)
     achados = sorted(a for a in arquivos if proibido(a))
     return Checagem(nome, not achados, [f"no diff: {a}" for a in achados])
 
@@ -202,6 +208,7 @@ def auditar(
     base: str = "main",
     comando_testes: list[str] | None = None,
 ) -> list[Checagem]:
+    raiz = raiz.resolve()  # caminho relativo quebraria os caminhos passados ao git
     pasta = raiz / "agentes" / "registro" / pr
     return [
         checar_arquivos(pasta),

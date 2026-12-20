@@ -1,10 +1,12 @@
 """Testes do scripts/auditar_pr.py.
 
 Cada teste monta um repositório Git temporário com um PR completo e estraga uma
-coisa por vez, para provar que o auditor reprova por aquele motivo (e só por ele).
+coisa por vez. Os que usam `so_falha` provam que o auditor reprova por aquele motivo
+e só por ele; os demais conferem apenas que o PR reprova (ou aprova).
 """
 import csv
 import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -25,8 +27,9 @@ PR = "PR-07"
 
 def git(raiz, *args, data=None):
     env = {
+        **os.environ,
         "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
-        "GIT_COMMITTER_EMAIL": "t@t", "PATH": "/usr/bin:/bin:/usr/local/bin", "HOME": str(raiz),
+        "GIT_COMMITTER_EMAIL": "t@t", "HOME": str(raiz),
     }
     if data:
         env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = data
@@ -127,6 +130,8 @@ def test_pasta_do_pr_inexistente_reprova(repo):
         "Veredito:\n",
         "Veredito: PROVAVELMENTE APROVADO\n",
         "Veredito: aprovado\n",
+        "Veredito:\nAPROVADO\n",  # o valor precisa estar na mesma linha
+        "Veredito: APROVADO\n\nVeredito: REPROVADO\n",  # vereditos conflitantes
     ],
 )
 def test_veredito_ausente_ou_invalido_reprova(repo, conteudo):
@@ -165,12 +170,22 @@ def test_testes_falhando_reprova(repo):
     so_falha(repo, "Testes", testes=TESTES_FALHAM)
 
 
-@pytest.mark.parametrize("caminho", ["data/raw/enefit.zip", "data/extraido/train.csv", ".env", "app/.env"])
+@pytest.mark.parametrize(
+    "caminho",
+    ["data/raw/enefit.zip", "data/extraido/train.csv", "data/previsão.csv", ".env", "app/.env", ".env.local"],
+)
 def test_dados_ou_env_no_diff_reprova(repo, caminho):
     escrever(repo, caminho, "x\n")
     git(repo, "add", "-f", caminho)  # força, como quem driblasse o .gitignore
     git(repo, "commit", "-m", "erro", data="2026-01-05T10:00:00")
     so_falha(repo, "data/")
+
+
+def test_pasta_data_dentro_de_modulo_nao_e_falso_positivo(repo):
+    escrever(repo, "src/enefit/data/carga.py", "x = 1\n")
+    commitar(repo, "modulo", "2026-01-05T10:00:00")
+    _, aprovado = rodar(repo)
+    assert aprovado
 
 
 def test_env_example_no_diff_e_permitido(repo):
@@ -220,6 +235,19 @@ def test_qa_antes_da_verificacao_reprova(tmp_path):
     )
     commitar(tmp_path, "verificacao", "2026-01-04T10:00:00")
     so_falha(tmp_path, "ordem")
+
+
+def test_base_que_parece_opcao_do_git_e_recusada(repo):
+    saida = repo / "X...HEAD"
+    checagens = auditar_pr.auditar(PR, repo, f"--output={saida}", TESTES_OK)
+    assert not all(c.ok for c in checagens)
+    assert not saida.exists()
+
+
+def test_raiz_relativa_funciona(repo, monkeypatch):
+    monkeypatch.chdir(repo.parent)
+    checagens = auditar_pr.auditar(PR, Path(repo.name), "main", TESTES_OK)
+    assert all(c.ok for c in checagens)
 
 
 def test_base_inexistente_reprova(repo):
