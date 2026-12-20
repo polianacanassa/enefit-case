@@ -244,17 +244,18 @@ def test_base_inexistente_reprova_sem_quebrar(pr, base):
     assert rc == 1 and "Traceback" not in out
 
 
-def test_base_com_cara_de_opcao_nao_vira_opcao_do_git(pr):
+def test_base_com_cara_de_opcao_nao_vira_opcao_do_git(pr, tmp_path):
+    alvo = tmp_path / "x_qa_pr01"
     r = subprocess.run([sys.executable, str(AUDITOR), "PR-01", "--raiz", str(pr),
-                        "--base=--output=/tmp/x_qa_pr01", "--comando-testes", "true"],
+                        f"--base=--output={alvo}", "--comando-testes", "true"],
                        capture_output=True, text=True)
     assert r.returncode == 1 and "base inválida" in r.stdout
-    assert not os.path.exists("/tmp/x_qa_pr01")
+    assert not alvo.exists()
 
 
-def test_base_separada_com_traco_da_erro_de_argparse_codigo_2(pr):
+def test_base_separada_com_traco_da_erro_de_argparse_codigo_2(pr, tmp_path):
     # OBSERVACAO: "--base --x" sai com 2 (argparse), fora do contrato 0/1 do auditor.
-    rc, out = auditar(pr, base="--output=/tmp/x")
+    rc, out = auditar(pr, base=f"--output={tmp_path / 'x'}")
     assert rc != 0 and "Traceback" not in out
 
 
@@ -321,6 +322,13 @@ def test_cabecalho_do_uso_ia_csv():
 
 
 # --- baixar_dados.sh com curl falso (sem rede) -------------------------------------------
+
+def _env_sem_token(tmp_path):
+    env = {k: v for k, v in os.environ.items() if k != "KAGGLE_API_TOKEN"}
+    env["PATH"] = f"{tmp_path / 'bin'}:{os.environ['PATH']}"
+    env["LOG"] = str(tmp_path)
+    return env
+
 
 def _rodar_baixar(tmp_path, curl_script, token=None, env_file=None, sem_unzip=False):
     (tmp_path / "scripts").mkdir()
@@ -411,7 +419,7 @@ def test_baixar_resposta_que_nao_e_zip_falha_sem_derrubar_zip_bom(tmp_path):
 
     (tmp_path / "bin/curl").write_text(curl)  # agora o servidor devolve uma página, não um zip
     r = subprocess.run(["bash", str(tmp_path / "scripts/baixar_dados.sh")],
-                       env={**os.environ, "PATH": f"{tmp_path/'bin'}:{os.environ['PATH']}", "LOG": str(tmp_path)},
+                       env=_env_sem_token(tmp_path),
                        capture_output=True, text=True, cwd=tmp_path)
     assert r.returncode != 0
     assert (tmp_path / "data/raw/enefit.zip").read_bytes() == bom  # o zip bom foi preservado
@@ -429,7 +437,7 @@ def test_baixar_roda_de_outro_diretorio_e_duas_vezes(tmp_path):
     r1 = _rodar_baixar(tmp_path, CURL_OK)
     assert r1.returncode == 0
     r2 = subprocess.run(["bash", str(tmp_path / "scripts/baixar_dados.sh")],
-                        env={**os.environ, "PATH": f"{tmp_path/'bin'}:{os.environ['PATH']}", "LOG": str(tmp_path)},
+                        env=_env_sem_token(tmp_path),
                         capture_output=True, text=True, cwd="/")
     assert r2.returncode == 0, r2.stderr
 
@@ -441,3 +449,143 @@ def test_baixar_resposta_que_nao_e_zip_falha_tambem_sem_unzip(tmp_path):
     assert r.returncode != 0
     assert not (tmp_path / "data/raw/enefit.zip").exists()
     assert "não é um zip" in r.stderr
+
+
+# --- Revisões 3 a 5: ordem com código apagado, etapa suja, histórico da branch -----------
+
+def _refaz_etapas(pr):
+    for f in ("verificacao.md", "qa.md"):
+        p = pr / "agentes/registro/PR-01" / f
+        p.write_text(p.read_text() + "\n", encoding="utf-8")
+        commit(pr, f"refaz {f}")
+
+
+def test_codigo_apagado_depois_da_verificacao_reprova(pr):
+    git(pr, "rm", "-q", "scripts/codigo.py")
+    commit(pr, "apaga codigo")
+    rc, out = auditar(pr)
+    assert rc == 1 and "ordem" in out.lower()
+
+
+def test_codigo_apagado_e_etapas_refeitas_aprova(pr):
+    git(pr, "rm", "-q", "scripts/codigo.py")
+    commit(pr, "apaga codigo")
+    _refaz_etapas(pr)
+    rc, out = auditar(pr)
+    assert rc == 0, out
+
+
+def test_codigo_apagado_nao_commitado_reprova(pr):
+    (pr / "scripts/codigo.py").unlink()
+    rc, out = auditar(pr)
+    assert rc == 1
+
+
+@pytest.mark.parametrize("etapa", ["verificacao.md", "qa.md"])
+def test_etapa_alterada_sem_commit_reprova(pr, etapa):
+    p = pr / "agentes/registro/PR-01" / etapa
+    p.write_text(p.read_text() + "texto novo\n", encoding="utf-8")
+    rc, out = auditar(pr)
+    assert rc == 1 and "não commitada" in out
+
+
+def test_etapa_nova_fora_do_git_reprova(pr):
+    # qa.md existe no disco mas nunca foi commitado
+    git(pr, "rm", "-q", "--cached", "agentes/registro/PR-01/qa.md")
+    git(pr, "commit", "-q", "-m", "tira qa do indice")
+    rc, out = auditar(pr)
+    assert rc == 1
+
+
+def test_teste_funcional_antes_do_qa_e_aceito(tmp_path):
+    r = tmp_path / "r"; r.mkdir()
+    git(r, "init", "-q", "-b", "main"); escrever(r, "a", "x"); commit(r, "base")
+    git(r, "checkout", "-q", "-b", "pr")
+    escrever(r, "agentes/registro/PR-01/tarefa.md", "t\n"); escrever(r, "scripts/c.py", "1\n")
+    commit(r, "tarefa e codigo")
+    escrever(r, "agentes/registro/PR-01/verificacao.md", "Veredito: APROVADO\n"); commit(r, "verif")
+    escrever(r, "tests/funcionais/test_x.py", "def test_x(): pass\n")
+    escrever(r, "agentes/registro/PR-01/qa.md", "Veredito: APROVADO\n")
+    uso(r, "programador", "verificador", "qa"); commit(r, "qa com testes")
+    rc, out = auditar(r)
+    assert rc == 0, out
+
+
+def test_teste_funcional_alterado_depois_do_qa_reprova(pr):
+    escrever(pr, "tests/funcionais/test_x.py", "def test_x(): pass\n")
+    commit(pr, "teste depois do qa")
+    rc, out = auditar(pr)
+    assert rc == 1 and "depois do qa.md" in out
+
+
+def test_teste_funcional_nao_commitado_reprova(pr):
+    escrever(pr, "tests/funcionais/test_novo.py", "def test_x(): pass\n")  # fora do Git
+    rc, out = auditar(pr)
+    assert rc == 1 and "não commitada" in out
+
+
+def test_teste_funcional_apagado_depois_do_qa_reprova(tmp_path):
+    r = tmp_path / "r"; r.mkdir()
+    git(r, "init", "-q", "-b", "main"); escrever(r, "a", "x"); commit(r, "base")
+    git(r, "checkout", "-q", "-b", "pr")
+    escrever(r, "agentes/registro/PR-01/tarefa.md", "t\n"); escrever(r, "tests/funcionais/test_x.py", "1\n")
+    commit(r, "tarefa")
+    escrever(r, "agentes/registro/PR-01/verificacao.md", "Veredito: APROVADO\n"); commit(r, "verif")
+    escrever(r, "agentes/registro/PR-01/qa.md", "Veredito: APROVADO\n")
+    uso(r, "programador", "verificador", "qa"); commit(r, "qa")
+    git(r, "rm", "-q", "tests/funcionais/test_x.py"); commit(r, "apaga teste")
+    rc, out = auditar(r)
+    assert rc == 1
+
+
+@pytest.mark.parametrize("caminho", ["data/raw/x.csv", ".env", "data/extraido/ação.csv"])
+def test_arquivo_proibido_criado_e_apagado_na_branch_reprova(pr, caminho):
+    escrever(pr, caminho, "segredo-ou-dado\n"); commit(pr, "entra")
+    git(pr, "rm", "-q", "-f", caminho); commit(pr, "sai")
+    _refaz_etapas(pr)
+    rc, out = auditar(pr)
+    assert rc == 1 and f"no diff: {caminho}" in out
+
+
+def test_proibido_nao_commitado_e_nao_ignorado_reprova(pr):
+    escrever(pr, ".env", "KAGGLE_API_TOKEN=x\n")  # sem .gitignore no repo de teste
+    rc, out = auditar(pr)
+    assert rc == 1 and "no diff: .env" in out
+
+
+# --- baixar_dados.sh: zip inválido e .env variados ----------------------------------------
+
+def test_baixar_zip_truncado_nao_derruba_zip_bom(tmp_path):
+    curl_trunc = ("#!/usr/bin/env bash\nwhile [[ $# -gt 0 ]]; do [[ \"$1\" == \"--output\" ]] && o=\"$2\"; shift; done\n"
+                  "python3 -I -c 'import sys,zipfile; zipfile.ZipFile(sys.argv[1],\"w\").writestr(\"a.csv\",\"x\"*5000)' \"$o\"\n"
+                  "head -c 60 \"$o\" > \"$o.t\"; mv \"$o.t\" \"$o\"\n")
+    assert _rodar_baixar(tmp_path, CURL_OK).returncode == 0
+    bom = (tmp_path / "data/raw/enefit.zip").read_bytes()
+    (tmp_path / "bin/curl").write_text(curl_trunc)
+    r = subprocess.run(["bash", str(tmp_path / "scripts/baixar_dados.sh")], env=_env_sem_token(tmp_path),
+                       capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode != 0
+    assert (tmp_path / "data/raw/enefit.zip").read_bytes() == bom
+    assert not (tmp_path / "data/raw/enefit.zip.parcial").exists()
+
+
+# ACHADO (baixa): o .env só é lido em "KAGGLE_API_TOKEN=..." colado na margem esquerda, sem
+# "export", sem recuo e sem comentário na mesma linha. Documentado como xfail, não corrigido aqui.
+XFAIL_ENV = pytest.mark.xfail(reason="achado: formato de .env não suportado pelo baixar_dados.sh")
+
+
+@pytest.mark.parametrize("env_file,esperado", [
+    pytest.param("export KAGGLE_API_TOKEN=abc\n", "abc", marks=XFAIL_ENV),
+    ("# KAGGLE_API_TOKEN=comentado\nKAGGLE_API_TOKEN=real\n", "real"),
+    ("KAGGLE_API_TOKEN=com=igual==\n", "com=igual=="),
+    pytest.param("  KAGGLE_API_TOKEN=indentado\n", "indentado", marks=XFAIL_ENV),
+    pytest.param("KAGGLE_API_TOKEN=abc # comentario\n", "abc", marks=XFAIL_ENV),
+    ("KAGGLE_API_TOKEN=\n", ""),
+    ("# KAGGLE_API_TOKEN=so-comentario\n", ""),
+])
+def test_baixar_dot_env_variantes(tmp_path, env_file, esperado):
+    r = _rodar_baixar(tmp_path, CURL_OK, env_file=env_file)
+    assert r.returncode == 0, r.stderr
+    stdin = (tmp_path / "stdin").read_text()
+    assert stdin == (f'header = "Authorization: Bearer {esperado}"\n' if esperado else "")
+    assert not (tmp_path / "pwned").exists()
