@@ -217,6 +217,12 @@ def test_formato_rejeita_linhas_fora_de_ordem():
         validar_formato(s.iloc[::-1].reset_index(drop=True))
 
 
+def test_formato_aceita_subconjunto_ordenado_com_indice_que_nao_comeca_em_zero():
+    validar_formato(saida_valida().iloc[5:])
+    s = saida_valida()
+    validar_formato(s[s["hora"] == 10])
+
+
 def test_preco_negativo_da_erro_em_euros_negativo_e_o_formato_aceita():
     alvo = alvo_sintetico()
     js = janelas_crescentes(["2022-01-20"], "2022-02-10")

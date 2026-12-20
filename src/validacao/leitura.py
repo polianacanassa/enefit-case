@@ -1,7 +1,7 @@
 """Leitura mínima do `train.csv` (provisória: o PR-04 troca por `src/dados/`).
 
-Descarta as linhas com `target` nulo (528 linhas das 03h dos dias de troca de horário, decisão 3 de
-`hipoteses/decisoes.md`, H02). Qualquer nulo fora das 03h do último domingo de março ou de outubro
+Descarta as linhas com `target` nulo (528 nos dados atuais, todas às 03h dos 4 dias de troca de horário,
+decisão 3 de `hipoteses/decisoes.md`, H02; a contagem não é fixada no código). Qualquer nulo fora das 03h do último domingo de março ou de outubro
 levanta ValueError, em vez de ser descartado em silêncio. Não corrige mais nada.
 """
 from __future__ import annotations

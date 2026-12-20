@@ -61,7 +61,8 @@ def validar_formato(s: pd.DataFrame) -> None:
         raise ValueError("erro_eur deve ser |erro_kwh| × preco_eur_mwh ÷ 1000 (nulo sem preço)")
     if s.duplicated(CHAVE_SAIDA).any():
         raise ValueError("chave (data, hora, segmento, is_consumption) duplicada")
-    if not s[CHAVE_SAIDA].equals(s[CHAVE_SAIDA].sort_values(CHAVE_SAIDA, ignore_index=True)):
+    # compara sem o índice: um subconjunto ordenado (filtrado pelo PR-04 ou pelo painel) continua válido
+    if not s[CHAVE_SAIDA].reset_index(drop=True).equals(s[CHAVE_SAIDA].sort_values(CHAVE_SAIDA, ignore_index=True)):
         raise ValueError("linhas fora de ordem pela chave (data, hora, condado, is_business, product_type, is_consumption)")
 
 
