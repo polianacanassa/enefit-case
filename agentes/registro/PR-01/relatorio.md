@@ -37,10 +37,6 @@ Observações do auditor (não são achados de verificação ou QA):
 12. **Registro de QA.** `agentes/registro/uso_ia_execucoes.csv` tem duas linhas de QA, uma por execução: "QA do PR-01 (modo PR)" (rodada 1) e "QA do PR-01, rodada 2". O rótulo "rodada 3" foi corrigido; não há execução sem registro.
 13. **Verificação anterior ao estado atual.** O `verificacao.md` (rodada 6) é anterior aos commits de correção do QA. A reverificação do estado atual não foi feita por este auditor, que só executa o script e compila o registro.
 
-## Pendências para o próximo PR de processo
-1. **Ordem de commits com merge:** a checagem de ordem de `scripts/auditar_pr.py` compara posições numa lista linear de commits. Usar `git merge-base --is-ancestor` entre o commit de cada etapa e o da seguinte (achado médio da verificação, rodada 6).
-2. **Fonte de medição dos tokens dos subagentes:** o contador da sessão principal provavelmente não inclui o consumo dos subagentes; definir de onde vêm os tokens medidos deles (`processo.md`, tabela de uso de IA).
-
 ## Descrição do programador
 Colada da descrição do PR #3 (`gh api repos/polianacanassa/enefit-case/pulls/3 --jq .body`), depois da verificação:
 
