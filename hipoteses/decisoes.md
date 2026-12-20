@@ -46,6 +46,8 @@ Estas decisões são da revisão humana no portão. As mudanças de código que 
 - No outono os preços têm 24 horas no dia de troca (sem hora duplicada nem faltante), o que uma série em CET deveria também ter, mas não confirma a convenção.
 - Esta decisão **não** manda aplicar o deslocamento: registra o alinhamento implicado. A aplicação, se houver, depende de um teste adicional e de decisão no portão.
 
+**Atualização — H27 (2026-12-20):** o teste de estrutura de calendário, sem inferência estatística, resolveu o alinhamento ([resultado](resultados/H27-alinhamento-hora-precos.md)). Na primavera o preço perde a hora das 02h e a previsão e o alvo, a das 03h; somar 1 h ao `forecast_date` é o único deslocamento que leva as horas ausentes dos preços para as da previsão e do alvo (2 de 2). **Alinhamento adotado para o PR de tratamento de preços: somar 1 h ao `forecast_date` (CET/CEST → hora local da Estônia), o ano todo.** As horas de troca são tratadas como a própria troca. O perfil horário contra o consumo, que favorecia o deslocamento zero, fica sem peso por ser uma correlação agregada. O deslocamento não foi aplicado; é tarefa de PR.
+
 ## 4. H16 — a radiação entra no modelo de consumo
 
 **Decisão:** a radiação (prevista, no relógio dos dados) entra como atributo do modelo de consumo. ([resultado](resultados/H16-consumo-liquido-autoconsumo.md))
