@@ -69,3 +69,33 @@ Estas decisões são da revisão humana no portão. As mudanças de código que 
 **Motivo do controle:** o R² da H18 ficou no limite (0,51 nos dias úteis; 0,48 no fim de semana e 0,44 em feriado) e temperatura e duração do dia andam juntas ao longo do inverno; o teste da H18 não as separa.
 
 **Estado:** a H24 ainda não foi executada.
+
+# Decisões do portão — nível B e escopo do nível C
+
+## 7. H03 refutada — fica o mapeamento por condado
+
+**Decisão:** sem vizinhos e sem média nacional; o clima por ponto segue o mapeamento por condado. ([resultado](resultados/H03-cobertura-espacial-clima.md))
+
+## 8. H12 refutada — sem correção de viés da previsão
+
+**Decisão:** a previsão de radiação entra sem correção de viés. ([resultado](resultados/H12-correcao-vies-previsao-radiacao.md))
+
+## 9. H11 confirmada — atributo de feriado entra no modelo
+
+**Decisão:** o atributo de feriado (biblioteca `holidays`, país EE) entra no modelo. A versão da biblioteca (0.111 no teste) deve ser registrada. ([resultado](resultados/H11-feriados-estonia.md))
+
+## 10. H04 confirmada — atributo de neve entra no modelo; H17 fora do escopo
+
+**Decisão:** o atributo de neve entra no modelo. A H17 fica liberada pela confirmação da H04, mas **fora do escopo por prazo**. ([resultado](resultados/H04-neve-paineis.md))
+
+## 11. H22 inconclusiva — decisão adiada para o PR-04
+
+**Decisão:** o desenho comparou modelos com capacidade desigual (600 árvores contra 300), então o resultado não separa o efeito da separação do efeito de capacidade. A escolha entre modelo único e modelos separados será decidida no **PR-04, com capacidade igual**. ([resultado](resultados/H22-modelos-separados.md))
+
+## 12. H24 confirmada pela letra — base dos graus-dia a validar no PR-04
+
+**Decisão:** a H24 está confirmada pela letra do critério, mas o ganho vem principalmente da **base dos graus-dia**, e não da forma em faixas. A sensibilidade que mostra isso (base de 10 °C contra 15 °C) foi feita **depois** do resultado e está fora do critério. A base de 10 °C contra 15 °C será **validada no PR-04, fora da amostra**. ([resultado](resultados/H24-consumo-temperatura-nao-linear.md))
+
+## 13. Escopo do nível C
+
+**Decisão:** do nível C foram testadas só as de custo baixo: **H08, H20 e H15**. As demais (**H23, H17, H19, H07, H09, H21, H25 e H26**) ficam fora **por prazo, não por falta de mérito**, e vão para estudos futuros.
