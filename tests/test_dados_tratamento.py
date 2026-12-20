@@ -1,0 +1,140 @@
+"""Testes do tratamento das bases (src/dados/tratamento.py e clima.py) com dados sintéticos."""
+import numpy as np
+import pandas as pd
+import pytest
+
+from dados import clima, tratamento
+
+
+def _alvo(horas, nulos_em=()):
+    ts = pd.to_datetime(list(horas))
+    df = pd.DataFrame({"prediction_unit_id": 0, "is_consumption": 0, "datetime": ts, "target": 1.0})
+    df.loc[df["datetime"].isin(pd.to_datetime(list(nulos_em))), "target"] = np.nan
+    return df
+
+
+def test_alvo_descarta_so_os_nulos_das_3h():
+    horas = pd.date_range("2022-03-27 00:00", periods=24, freq="h")
+    df = _alvo(horas, nulos_em=["2022-03-27 03:00"])
+    saida, c = tratamento.tratar_alvo(df)
+    assert len(saida) == 23 and saida["target"].notna().all()
+    assert c["alvos_nulos_descartados"] == 1 and c["nulos_por_dia"] == {"2022-03-27": 1}
+
+
+def test_alvo_nulo_fora_das_3h_levanta_erro():
+    horas = pd.date_range("2022-03-27 00:00", periods=24, freq="h")
+    with pytest.raises(ValueError, match="fora das 03:00"):
+        tratamento.tratar_alvo(_alvo(horas, nulos_em=["2022-03-27 10:00"]))
+
+
+def test_alvo_chave_duplicada_levanta_erro():
+    df = _alvo(["2022-01-01 00:00", "2022-01-01 00:00"])
+    with pytest.raises(ValueError, match="duplicada"):
+        tratamento.tratar_alvo(df)
+
+
+def _estacoes():
+    return pd.DataFrame({"county_name": ["A", "B", None], "longitude": [24.7, 25.0, 26.0],
+                         "latitude": [58.49999, 59.0, 60.0], "county": [0.0, 1.0, np.nan]})
+
+
+def test_mapa_arredonda_coordenadas_e_ignora_estacao_sem_condado():
+    mapa = clima.mapa_estacao_condado(_estacoes())
+    assert len(mapa) == 2
+    assert mapa.loc[(mapa.la == 58.5) & (mapa.lo == 24.7), "county"].item() == 0
+
+
+def _hist(rotulos, lat=58.5, lon=24.7):
+    ts = pd.to_datetime(list(rotulos))
+    return pd.DataFrame({"datetime": ts, "temperature": 1.0, "latitude": lat, "longitude": lon, "data_block_id": 1.0})
+
+
+def test_historico_inverno_desloca_menos_1h_e_verao_nao():
+    h = _hist(["2022-01-10 12:00", "2022-07-10 12:00"])
+    saida, c = tratamento.tratar_historico(h, clima.mapa_estacao_condado(_estacoes()))
+    assert list(saida["datetime"]) == [pd.Timestamp("2022-01-10 11:00"), pd.Timestamp("2022-07-10 12:00")]
+    assert list(saida["datetime_rotulo"]) == [pd.Timestamp("2022-01-10 12:00"), pd.Timestamp("2022-07-10 12:00")]
+    assert c["linhas_deslocadas_pela_conversao"] == 1
+
+
+def test_historico_hora_repetida_do_outono_e_descartada():
+    # 2022-10-30: rótulos 03:00 e 04:00 (UTC+3) viram as duas 03:00 locais (EEST e EET).
+    h = _hist(["2022-10-30 02:00", "2022-10-30 03:00", "2022-10-30 04:00", "2022-10-30 05:00"])
+    saida, c = tratamento.tratar_historico(h, clima.mapa_estacao_condado(_estacoes()))
+    assert c["linhas_hora_repetida_outono_descartadas"] == 2
+    assert len(saida) == 2
+    assert not saida.duplicated(["datetime", "latitude", "longitude"]).any()
+
+
+def test_historico_primavera_nao_tem_03h_local():
+    h = _hist(pd.date_range("2022-03-27 00:00", periods=8, freq="h"))
+    saida, c = tratamento.tratar_historico(h, clima.mapa_estacao_condado(_estacoes()))
+    assert pd.Timestamp("2022-03-27 03:00") not in set(saida["datetime"])
+    assert c["horas_locais_ausentes"] == ["2022-03-27 03:00:00"]
+    assert len(saida) == 8  # a lacuna não descarta linhas
+
+
+def test_historico_duplicata_do_csv_bruto_e_descartada_e_contada_a_parte():
+    h = pd.concat([_hist(["2022-11-12 15:00"] * 2), _hist(["2022-11-12 16:00"])], ignore_index=True)
+    saida, c = tratamento.tratar_historico(h, clima.mapa_estacao_condado(_estacoes()))
+    assert c["linhas_duplicadas_no_csv_bruto_descartadas"] == 2
+    assert c["linhas_hora_repetida_outono_descartadas"] == 0
+    assert len(saida) == 1
+
+
+def _prev(origem, horas, lat=58.5, lon=24.7, rad=1.0):
+    n = len(horas)
+    return pd.DataFrame({
+        "latitude": lat, "longitude": lon, "origin_datetime": pd.Timestamp(origem), "hours_ahead": range(1, n + 1),
+        "forecast_datetime": pd.to_datetime(list(horas)), "temperature": 0.0,
+        "direct_solar_radiation": rad, "surface_solar_radiation_downwards": rad, "snowfall": 0.0})
+
+
+def test_previsao_trunca_radiacao_negativa_em_zero_e_mantem_nulo():
+    p = _prev("2022-01-09 02:00", pd.date_range("2022-01-10", periods=3, freq="h"), rad=-0.5)
+    p.loc[2, "surface_solar_radiation_downwards"] = np.nan
+    saida, c = tratamento.tratar_previsao(p, clima.mapa_estacao_condado(_estacoes()))
+    assert (saida["direct_solar_radiation"] == 0).all()
+    assert saida["surface_solar_radiation_downwards"].isna().sum() == 1
+    assert c["radiacao_negativa_truncada"] == {"direct_solar_radiation": 3, "surface_solar_radiation_downwards": 2}
+
+
+def test_previsao_hora_repetida_do_outono_e_descartada_por_inteiro():
+    horas = ["2022-10-31 02:00", "2022-10-31 03:00", "2022-10-31 03:00", "2022-10-31 04:00"]
+    p = _prev("2022-10-30 02:00", horas)
+    saida, c = tratamento.tratar_previsao(p, clima.mapa_estacao_condado(_estacoes()))
+    assert c["linhas_hora_repetida_descartadas"] == 2 and c["chaves_repetidas"] == 1
+    assert len(saida) == 2
+
+
+def test_previsao_chave_com_hours_ahead_repetido_levanta_erro():
+    p = _prev("2022-01-09 02:00", pd.date_range("2022-01-10", periods=2, freq="h"))
+    p["hours_ahead"] = 1
+    with pytest.raises(ValueError, match="duplicada"):
+        tratamento.tratar_previsao(p, clima.mapa_estacao_condado(_estacoes()))
+
+
+def test_juntar_falha_quando_a_chave_da_direita_repete():
+    esq = pd.DataFrame({"k": [1, 2]})
+    dir_ = pd.DataFrame({"k": [1, 1], "v": [10, 11]})
+    with pytest.raises(Exception):
+        clima.juntar(esq, dir_, ["k"])
+
+
+def test_anexar_condado_nao_muda_o_numero_de_linhas():
+    h = pd.concat([_hist(["2022-01-10 12:00"], lat=58.49999), _hist(["2022-01-10 12:00"], lat=61.0)])
+    saida = clima.anexar_condado(h, clima.mapa_estacao_condado(_estacoes()))
+    assert len(saida) == len(h)
+    assert saida["county"].isna().sum() == 1  # estação fora do mapeamento
+
+
+def test_condado_sem_estacao_recebe_media_nacional():
+    h = pd.concat([_hist(["2022-01-10 12:00"], lat=58.5, lon=24.7).assign(temperature=10.0),
+                   _hist(["2022-01-10 12:00"], lat=61.0, lon=26.0).assign(temperature=20.0)])
+    h = clima.anexar_condado(h, clima.mapa_estacao_condado(_estacoes()))
+    c = clima.clima_por_condado(h, ["datetime"], ["temperature"])
+    assert sorted(c["county"].unique()) == list(range(16))
+    assert len(c) == 16 and not c.duplicated(["county", "datetime"]).any()
+    assert c.loc[c.county == 0, "temperature"].item() == 10.0  # só a estação mapeada
+    c12 = c[c.county == 12].iloc[0]
+    assert c12["temperature"] == 15.0 and bool(c12["media_nacional"])  # média das 2 estações
