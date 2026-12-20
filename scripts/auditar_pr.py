@@ -7,7 +7,8 @@ Checagens (todas rodam, mesmo que uma falhe, para o relatório listar tudo o que
   1. tarefa.md, verificacao.md e qa.md existem em agentes/registro/PR-NN/;
   2. verificacao.md e qa.md têm um veredito válido (e nenhum é REPROVADO);
   3. as etapas foram feitas na ordem do processo: tarefa, código do PR, verificação, QA, cada
-     uma num commit posterior ao da anterior (código alterado depois da verificação reprova);
+     uma num commit posterior ao da anterior (código alterado, ou apagado, depois da
+     verificação reprova; etapa ou código não commitado também, pois a ordem não se prova);
   4. os testes passam no estado atual da branch;
   5. o diff contra a base não traz data/ nem .env;
   6. as hipóteses citadas na tarefa existem e estão com status "aprovada";
@@ -107,18 +108,17 @@ def posicoes_dos_commits(raiz: Path, base: str) -> dict[str, int] | None:
     return {h: i for i, h in enumerate(r.stdout.split(), start=1)}
 
 
-def posicao_do_arquivo(raiz: Path, caminho: str, pos: dict[str, int]) -> int:
-    """Posição do último commit que alterou o arquivo.
+def posicao_do_arquivo(raiz: Path, caminho: str, pos: dict[str, int]) -> int | None:
+    """Posição do último commit que alterou o arquivo (0 = igual à base).
 
-    0 = igual à base. Alteração não commitada ou arquivo novo fora do Git vale como
-    posterior a todos os commits (len(pos) + 1): ordem não comprovada não aprova.
+    None quando não dá para provar a ordem: alteração não commitada (inclusive remoção)
+    ou arquivo novo fora do Git.
     """
     sujo = _git(raiz, "status", "--porcelain", "--", caminho)
     if sujo.returncode != 0 or sujo.stdout.strip():
-        return len(pos) + 1
-    r = _git(raiz, "log", "-1", "--format=%H", "--", caminho)
-    ultimo = r.stdout.strip()
-    return pos.get(ultimo, 0) if ultimo else len(pos) + 1
+        return None
+    ultimo = _git(raiz, "log", "-1", "--format=%H", "--", caminho).stdout.strip()
+    return pos.get(ultimo, 0) if ultimo else None
 
 
 def checar_ordem(raiz: Path, pasta: Path, base: str) -> Checagem:
@@ -128,21 +128,34 @@ def checar_ordem(raiz: Path, pasta: Path, base: str) -> Checagem:
     pos = posicoes_dos_commits(raiz, base)
     if pos is None:
         return Checagem(nome, False, [f"não consegui listar os commits de {base}..HEAD"])
-    alterados, erro = arquivos_alterados(raiz, base)
+    # Com apagados: remover código depois da verificação também é alterar o código.
+    alterados, erro = arquivos_alterados(raiz, base, incluir_apagados=True)
     if erro:
         return Checagem(nome, False, [erro])
 
-    ordem = []  # (rótulo, posição) na ordem esperada
+    # Grupos na ordem esperada; a posição de um grupo é a do seu commit mais recente.
+    grupos: list[tuple[str, list[str]]] = []
     if (pasta / "tarefa.md").is_file():
-        ordem.append(("tarefa.md", posicao_do_arquivo(raiz, str((pasta / "tarefa.md").relative_to(raiz)), pos)))
-    codigo = [a for a in alterados if not a.startswith(PREFIXOS_FORA_DO_CODIGO)]
+        grupos.append(("tarefa.md", [str((pasta / "tarefa.md").relative_to(raiz))]))
+    codigo = sorted(a for a in alterados if not a.startswith(PREFIXOS_FORA_DO_CODIGO))
     if codigo:
-        ordem.append(("código do PR", max(posicao_do_arquivo(raiz, a, pos) for a in codigo)))
+        grupos.append(("código do PR", codigo))
     for f in ("verificacao.md", "qa.md"):
         if (pasta / f).is_file():
-            ordem.append((f, posicao_do_arquivo(raiz, str((pasta / f).relative_to(raiz)), pos)))
+            grupos.append((f, [str((pasta / f).relative_to(raiz))]))
 
-    detalhes = [
+    detalhes: list[str] = []
+    ordem: list[tuple[str, int]] = []
+    for rotulo, caminhos in grupos:
+        posicoes = [(c, posicao_do_arquivo(raiz, c, pos)) for c in caminhos]
+        soltos = [c for c, p in posicoes if p is None]
+        # Etapa ou código não commitado: a ordem só vale para o histórico, então não aprova.
+        detalhes += [f"{c}: alteração não commitada, ordem não comprovada" for c in soltos]
+        validas = [p for _, p in posicoes if p is not None]
+        if validas and not soltos:
+            ordem.append((rotulo, max(validas)))
+
+    detalhes += [
         f"{depois} não vem depois de {antes} (mesmo commit ou ordem invertida)"
         for (antes, p_antes), (depois, p_depois) in zip(ordem, ordem[1:])
         # A tarefa pode nascer junto com o código; daí em diante, cada etapa num commit novo.
@@ -180,17 +193,20 @@ def proibido(caminho: str) -> bool:
     return na_pasta_data or nome == ".env" or (nome.startswith(".env.") and nome != ".env.example")
 
 
-def arquivos_alterados(raiz: Path, base: str) -> tuple[set[str], str | None]:
+def arquivos_alterados(
+    raiz: Path, base: str, incluir_apagados: bool = False
+) -> tuple[set[str], str | None]:
     """Arquivos alterados em relação à base: commits, alterações não commitadas e novos.
 
-    Arquivos apagados ficam de fora (apagar dado versionado é a limpeza desejada).
-    Retorna (arquivos, mensagem de erro).
+    Por padrão os apagados ficam de fora (apagar dado versionado é a limpeza desejada);
+    a checagem de ordem os inclui. Retorna (arquivos, mensagem de erro).
     """
     if base.startswith("-"):  # viraria opção do git
         return set(), f"base inválida: {base!r}"
+    filtro = [] if incluir_apagados else ["--diff-filter=d"]
     comandos = (
-        ("diff", "--name-only", "-z", "--diff-filter=d", f"{base}...HEAD", "--"),  # commits
-        ("diff", "--name-only", "-z", "--diff-filter=d", "HEAD", "--"),  # não commitado
+        ("diff", "--name-only", "-z", *filtro, f"{base}...HEAD", "--"),  # commits
+        ("diff", "--name-only", "-z", *filtro, "HEAD", "--"),  # não commitado
         ("ls-files", "--others", "--exclude-standard", "-z"),  # novos, fora do Git
     )
     arquivos: set[str] = set()

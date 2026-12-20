@@ -160,8 +160,6 @@ def test_codigo_nao_commitado_depois_do_qa_reprova(pr):
     assert rc == 1
 
 
-@pytest.mark.xfail(reason="ACHADO: qa.md/verificacao.md alterados e nao commitados contam como "
-                          "'mais novos' e passam; o veredito pode ser trocado sem commit", strict=True)
 def test_veredito_alterado_sem_commit_deveria_reprovar(pr):
     escrever(pr, "agentes/registro/PR-01/qa.md", "Veredito: APROVADO\n")  # sujo
     rc, out = auditar(pr)

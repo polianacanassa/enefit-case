@@ -381,3 +381,59 @@ def test_cli_codigo_de_saida(repo, capsys):
 def test_nome_de_pr_invalido_e_recusado_com_codigo_1(nome, capsys):
     assert auditar_pr.main([nome]) == 1
     assert "inválido" in capsys.readouterr().err
+
+
+# --- ordem: remoção de código e etapas não commitadas ------------------------------------
+
+
+def apagar_e_commitar(raiz, rel, msg):
+    (raiz / rel).unlink()
+    git(raiz, "add", "-A", "-f")
+    git(raiz, "commit", "-m", msg)
+
+
+def test_codigo_criado_e_apagado_na_propria_branch_nao_conta(repo):
+    # Sem efeito líquido contra a base: não está no diff, então não há o que ordenar.
+    apagar_e_commitar(repo, "src/novo.py", "apaga o que a branch criou")
+    _, aprovado = rodar(repo)
+    assert aprovado
+
+
+def test_codigo_da_base_apagado_depois_do_qa_reprova(repo):
+    apagar_e_commitar(repo, "src/modulo.py", "apaga código da base depois do QA")
+    so_falha(repo, "ordem")
+
+
+def test_codigo_apagado_sem_commit_reprova(repo):
+    (repo / "src/novo.py").unlink()
+    so_falha(repo, "ordem")
+
+
+def test_codigo_apagado_antes_da_verificacao_vale(tmp_path):
+    construir(tmp_path, apagar=["src/modulo.py"])
+    _, aprovado = rodar(tmp_path)
+    assert aprovado
+
+
+@pytest.mark.parametrize("etapa", ["verificacao.md", "qa.md"])
+def test_veredito_alterado_sem_commit_reprova(repo, etapa):
+    (repo / PASTA / etapa).write_text(veredito("REPROVADO"), encoding="utf-8")  # troca sem commit
+    por_nome, aprovado = rodar(repo)
+    assert not aprovado
+    assert any("não commitada" in d for d in por_nome[NOME_ORDEM].detalhes)
+
+
+def test_etapa_nova_fora_do_git_reprova(repo):
+    (repo / PASTA / "qa.md").unlink()
+    git(repo, "add", "-A")
+    git(repo, "commit", "-m", "sem qa")
+    escrever(repo, f"{PASTA}/qa.md", veredito())  # existe, mas nunca foi commitada
+    por_nome, aprovado = rodar(repo)
+    assert not aprovado
+    assert any("qa.md" in d and "não commitada" in d for d in por_nome[NOME_ORDEM].detalhes)
+
+
+def test_registro_solto_fora_das_etapas_nao_atrapalha_a_ordem(repo):
+    escrever(repo, f"{PASTA}/relatorio.md", "rascunho\n")  # ainda sem commit
+    por_nome, _ = rodar(repo)
+    assert por_nome[NOME_ORDEM].ok
