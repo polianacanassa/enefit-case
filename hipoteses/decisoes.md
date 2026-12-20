@@ -1,0 +1,71 @@
+# Decisões do portão — hipóteses de nível A
+
+Data: 2026-12-20
+Base: resultados em `hipoteses/resultados/` (H14, H13, H01, H02, H16, H05, H06, H10, H18), PR [polianacanassa/enefit-case#4](https://github.com/polianacanassa/enefit-case/pull/4).
+Estas decisões são da revisão humana no portão. As mudanças de código que delas decorrem viram tarefas de PR.
+
+## 1. H01 — histórico de clima tratado como fuso fixo UTC+3 e convertido para a hora local (Europe/Tallinn)
+
+**Resultado que motivou:** o clima medido (`historical_weather.csv`) casa melhor com a produção com +1 h no inverno nos dois anos (ganho de 0,05 a 0,06 na correlação) e sem deslocamento no verão. A previsão não tem deslocamento. ([resultado](resultados/H01-fuso-horario-clima.md))
+
+**Opções avaliadas:**
+
+- **A. Não corrigir.** Mantém o erro medido (perda de 0,05 a 0,06 na correlação com a produção no inverno).
+- **B. Regra de fuso (escolhida).** Desloca 1 h só no período de horário padrão (cerca de 5/12 das linhas). O verão não muda. Nos 4 dias de troca de horário, cerca de 448 linhas (1 h × 112 pontos × 4) ficam duplicadas ou vazias e são tratadas como a própria troca.
+- **C. Deslocar só nov–fev.** Cria descontinuidade em março e outubro, com metade do mês em cada fuso.
+- **D. Descartar o histórico.** Perde os lags de clima medido, sem medir o efeito.
+
+**Decisão:** B. O histórico é tratado como fuso fixo UTC+3 e convertido para a hora local da Estônia. No período de horário padrão (UTC+2) o rótulo de hora do histórico está 1 h à frente da hora local; a conversão é, portanto, subtrair 1 h do rótulo nesse período, o sentido que o teste mediu (alvo em t casa com a radiação rotulada t+1).
+
+**Motivo:** uma regra única explica os dois resultados do teste (deslocamento no inverno e nenhum no verão), corrige só onde o erro foi medido, acompanha o calendário oficial da troca de horário, não descarta nenhum registro e não cria descontinuidade.
+
+**Ressalvas:** a causa (fuso fixo UTC+3) é inferida, não confirmada. O impacto no erro do modelo será medido no PR-04, comparando o modelo com e sem a correção (MAE e euros). O script do PR-02 conta as linhas deslocadas.
+
+## 2. H13 — radiação prevista negativa truncada em zero
+
+**Decisão:** truncar em zero a radiação prevista negativa. ([resultado](resultados/H13-radiacao-negativa.md))
+
+**Fundamento:** todos os negativos têm até 0,8 Wh/m² em módulo, e truncar não altera a correlação com a produção (diferença de 0,000000 nas quatro séries). A H13 foi refutada pela cláusula de vizinhança (6.986 negativos de radiação direta com vizinho acima de 50 Wh/m², 83% deles em bordas de nascer e pôr do sol). Como a magnitude é desprezível perto dos vizinhos, truncar não distorce o sinal.
+
+**Nota:** o critério da hipótese não foi alterado. A truncagem é uma decisão de tratamento sustentada pela magnitude, não uma confirmação da hipótese.
+
+## 3. H02 — descartar os 528 alvos nulos dos dias de troca de horário
+
+**Decisão:** descartar as 528 linhas com `target` nulo (03:00 dos quatro dias de troca: 126 em 2021-10-31, 134 em 2022-03-27, 136 em 2022-10-30 e 132 em 2023-03-26), tanto no treino quanto na avaliação. ([resultado](resultados/H02-convencoes-tempo-precos-dst.md))
+
+**Alinhamento de preço que o resultado da H02 implica:**
+
+- O único valor de 4.000 €/MWh do arquivo está em `forecast_date` 2022-08-17 **17:00**, e o regulador da Estônia o situa às 18h–19h locais (EEST). O `forecast_date` dos preços está, portanto, **1 h atrás da hora local da Estônia**, compatível com CET/CEST (hora da Europa Central).
+- Para alinhar o preço ao alvo (hora local EET/EEST), o que o resultado implica é **somar 1 h** ao `forecast_date`.
+- O que reforça essa leitura: na primavera, o preço perde a hora das 02h e a previsão e o alvo têm a lacuna às 03h, uma diferença de 1 h entre as bases, no sentido de CET/CEST nos preços e EET/EEST no restante.
+
+**O que ainda não sustenta essa leitura (a levar ao PR que tratar preços):**
+
+- O perfil horário médio do preço correlaciona mais com o do consumo sem deslocamento (0,930) do que com +1 h (0,889), então esse segundo marco não corrobora a correção.
+- O marco principal é um único evento, e as fontes divergem entre 17h–18h e 18h–19h.
+- No outono os preços têm 24 horas no dia de troca (sem hora duplicada nem faltante), o que uma série em CET deveria também ter, mas não confirma a convenção.
+- Esta decisão **não** manda aplicar o deslocamento: registra o alinhamento implicado. A aplicação, se houver, depende de um teste adicional e de decisão no portão.
+
+**Atualização — H27 (2026-12-20):** o teste de estrutura de calendário, sem inferência estatística, resolveu o alinhamento ([resultado](resultados/H27-alinhamento-hora-precos.md)). Na primavera o preço perde a hora das 02h e a previsão e o alvo, a das 03h; somar 1 h ao `forecast_date` é o único deslocamento que leva as horas ausentes dos preços para as da previsão e do alvo (2 de 2). **Alinhamento adotado para o PR de tratamento de preços: somar 1 h ao `forecast_date` (CET/CEST → hora local da Estônia), o ano todo.** As horas de troca são tratadas como a própria troca. O perfil horário contra o consumo, que favorecia o deslocamento zero, fica sem peso por ser uma correlação agregada. O deslocamento não foi aplicado; é tarefa de PR.
+
+## 4. H16 — a radiação entra no modelo de consumo
+
+**Decisão:** a radiação (prevista, no relógio dos dados) entra como atributo do modelo de consumo. ([resultado](resultados/H16-consumo-liquido-autoconsumo.md))
+
+**Fundamento:** o consumo medido já vem descontado do autoconsumo, com queda de 40% a 56% das 10h às 15h em dias claros a temperatura e tipo de dia constantes (efeito próprio das horas de sol, confirmado pelos placebos fora do sol). Consumo e produção tendem a errar na mesma direção em dias nublados.
+
+**Nota:** a H16 foi refutada pela cláusula do gradiente com a capacidade (razão 1,15 nas residenciais). A capacidade por ponto não deve ser usada como modulador do efeito sem novo teste.
+
+## 5. H10 — modelar em nível, com a capacidade como atributo
+
+**Decisão:** o alvo do modelo fica em nível; `installed_capacity` e `eic_count` (foto de D-2) entram como atributos. Não se divide o alvo pelo denominador. ([resultado](resultados/H10-normalizar-alvo-capacidade.md))
+
+**Fundamento:** o alvo normalizado não reduz o MAE em nenhuma das quatro janelas de 2023 (de −7% a −543% conforme a versão); a melhor variante (B_nw) empata com o nível (+1,4% na média, 1 de 4 janelas acima de 3%).
+
+## 6. H18 confirmada — H24 liberada, com a duração do dia como controle
+
+**Decisão:** H18 confirmada ([resultado](resultados/H18-aquecimento-eletrico-inverno.md)); a H24 está liberada para rodar. Antes do teste, a **duração do dia** foi acrescentada como variável de controle ao desenho da H24, nos dois modelos (linear em graus-dia e com faixas), e a mudança foi registrada em `hipoteses/H24-consumo-temperatura-nao-linear.md` (seção "Registro de mudança"). Os critérios de confirmação e de refutação da H24 não foram alterados.
+
+**Motivo do controle:** o R² da H18 ficou no limite (0,51 nos dias úteis; 0,48 no fim de semana e 0,44 em feriado) e temperatura e duração do dia andam juntas ao longo do inverno; o teste da H18 não as separa.
+
+**Estado:** a H24 ainda não foi executada.

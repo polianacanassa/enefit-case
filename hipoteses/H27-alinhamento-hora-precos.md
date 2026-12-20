@@ -1,0 +1,15 @@
+# H27 — O `forecast_date` dos preços está em hora da Europa Central (CET/CEST), e somar 1 h alinha o preço à hora local do alvo
+
+Status: aprovada
+Grupo: dados
+Nível: A
+Origem: decisão 3 do portão do nível A (`decisoes.md`). A H02 mostrou que o pico de 4.000 €/MWh de 17/08/2022 está às 17:00 no arquivo (o regulador o situa às 18h–19h locais) e que, na primavera, o preço perde a hora das 02h enquanto o alvo e a previsão perdem a das 03h. O perfil horário contra o consumo favoreceu o deslocamento zero. Esta hipótese resolve o alinhamento com um teste de **estrutura de calendário, sem modelo nem correlação**.
+Revisão: a versão anterior (status `proposta`, teste de preço contra radiação) foi substituída em 2026-12-20, por escolha do portão, por esta versão de menor inferência. Aprovada no mesmo ato.
+Por que importa: o preço de D-1 entra como atributo e nos relatórios de custo (H07, H08). Um erro de 1 h desloca o perfil do preço em relação ao consumo e à produção.
+Como testar: tempo medido (teste de alinhamento, não de previsão). A hora que não existe na primavera identifica o relógio de cada série: em Europe/Tallinn (EET/EEST) falta a das 03h; no relógio da Europa Central (CET/CEST) falta a das 02h. As duas trocas ocorrem no mesmo instante UTC, então a diferença entre os relógios é sempre 1 h, o ano todo. (1) Nos dias de troca da primavera (2022-03-27 e 2023-03-26), listar a hora faltante em cada base: preços (`forecast_date`), previsão (`forecast_datetime`), histórico (`datetime`) e alvo (`datetime`, horas com linhas, horas com `target` nulo). (2) Em todo o período, listar as horas ausentes de cada base contra a grade horária completa. (3) Consistência do deslocamento: somar s = −1, 0 e +1 h ao `forecast_date` dos preços e contar, para cada s, quantas horas ausentes dos preços coincidem com as horas ausentes da previsão. (4) Descritivo, sem peso no veredito: nos dias de troca do outono (2021-10-31 e 2022-10-30), contar as linhas, as horas duplicadas e a continuidade dos preços entre 00h e 05h, em cada base.
+Confirma se: nos dois dias de primavera, a hora faltante dos preços é 02h e a da previsão é 03h, e s = +1 é o único deslocamento em que as horas ausentes dos preços coincidem com as da previsão (2 de 2).
+Refuta se: a hora faltante dos preços é 03h nos dois dias (a mesma do alvo e da previsão) e s = 0 é o único deslocamento que as faz coincidir.
+Entre os dois critérios (outro padrão, ou os dois dias discordando): inconclusivo; o alinhamento continua sem decisão e o preço não é deslocado.
+Tempo estimado: 30 min | Impacto: médio
+Prioridade sugerida: antes de usar o preço como atributo (H07, H08) e antes do PR de tratamento de preços.
+Observações: o teste mostra qual relógio gerou a série e o deslocamento constante que a alinha ao alvo; ele não diz se há erro de rótulo dentro do relógio. O marco da H02 (pico de 17/08/2022) e o perfil horário entram só como contexto. O histórico de clima, com o relógio de fuso fixo inferido na H01, entra no item (1) como mais uma base, sem peso no veredito. Se confirmada, a aplicação do deslocamento ao tratamento de preços é tarefa de PR.
