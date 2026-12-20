@@ -10,7 +10,8 @@ python -m pytest
 
 A saída vai para `data/processado/` (Parquet, fora do Git, como `data/extraido/`). O pipeline também grava
 `data/processado/contagens.json` com todos os números abaixo. Os testes de integração (`tests/test_dados_integracao.py`)
-conferem esses números e só rodam se a pasta existir.
+conferem esses números e só rodam se a pasta existir; um teste falha se a saída gravada for de outra versão do código
+(`codigo.sha256` em `contagens.json`), então rode o pipeline de novo depois de mexer em `src/dados/`.
 
 ## Contagens por base
 
@@ -44,8 +45,9 @@ primavera. A conta deste PR, por tabela:
   (1 é a primeira vez que o relógio marca 03:00). A chave única do histórico é (estação, `datetime`, `ocorrencia`);
   a da previsão, (estação, `origin_datetime`, `hours_ahead`).
 - **Como juntar ao alvo por hora local:** use só `hora_repetida` = False. O alvo dessa hora é nulo e foi descartado
-  (decisão 3), então nenhuma linha de treino fica sem par. Nas tabelas por condado, o histórico tem `ocorrencia` na
-  chave e a previsão já se distingue por `hours_ahead`.
+  (decisão 3), então nenhuma linha de treino fica sem par. Nas tabelas por condado vale o mesmo: `historico_condado`
+  e `previsao_condado` têm a coluna `hora_repetida`, e sem ela a junção por condado e hora duplicaria linhas (o histórico por condado
+  tem `ocorrencia` na chave; a previsão por condado se distingue por `hours_ahead`).
 - **Primavera:** nada a descartar; as horas ausentes na tabela tratada são as duas 03:00 locais (`contagens.json`).
 - **Neve:** nos dias de troca, `horas_previsao` registra as horas que entraram (23 na primavera, 25 no outono: 32 condado-dias
   em cada caso, os demais com 24). A neve observada soma as duas ocorrências da hora repetida.
@@ -59,9 +61,11 @@ primavera. A conta deste PR, por tabela:
   a imputação, se houver, é decisão do PR de atributos.
 - **Relógio da rodada da previsão.** `origin_datetime` aparece às 01:00 (1.580.544 linhas, de nov a mar) e às 02:00
   (1.843.968, de abr a out). Por isso o dia D cai em `hours_ahead` **22–45 no verão e 23–46 no horário padrão**
-  (CLAUDE.md diz 22–45): em 294 dos 637 dias a faixa 22–45 deixaria de fora a hora das 23:00 de D e traria a das 23:00 de D-1
-  (32.928 linhas na previsão por condado, 112 estações × 294 dias). A seleção da rodada usa a data de
-  `forecast_datetime`, que bate 100% com o `data_block_id`. A tabela do `CLAUDE.md` merece essa nota (fora do escopo deste PR).
+  (CLAUDE.md diz 22–45). Medido nos 637 dias (rodada de D-1, um condado): a regra fixa 22–45 só está certa em 341 dias.
+  Nos outros 296 ela erra: nos 292 dias de horário padrão traz a hora 22 (que é D-1 23:00) e perde a 46 (D 23:00); nos 2 dias de
+  primavera só traz a hora 22 de D-1; nos 2 de outono só perde a 46. Por estação são 294 linhas a mais e 294 a menos (294 × 112 = 32.928
+  linhas de cada tipo na tabela por estação). A seleção da rodada usa a data de `forecast_datetime`, que bate 100% com o `data_block_id`.
+  A verificação independente citou 292 dias: é o número só dos dias de horário padrão.
 
 ## Decisões aplicadas
 
@@ -75,7 +79,10 @@ primavera. A conta deste PR, por tabela:
 - **Mapeamento estação → condado (decisão 7, H03).** Latitude e longitude arredondadas a 0,1° nos dois lados antes da junção
   (o arquivo traz 58,49999; sem arredondar só 13 das 49 estações mapeadas casam com as coordenadas do histórico, e arredondando casam as 49). 49 de 112 estações têm condado; 63 não
   entram na média de nenhum condado (1.926.288 linhas da previsão e 962.323 do histórico sem condado). O **condado 12**
-  não tem estação: recebe a média nacional das 112 estações, marcada em `media_nacional`.
+  não tem estação: recebe a média nacional das 112 estações, marcada em `media_nacional`. A fonte dessa regra é o desenho da H03
+  ("condado 12 recebe a média nacional em todas as versões") e a H04 ("condado 12 usa a média nacional de temperatura e de neve
+  observada"). A frase "sem média nacional" da decisão 7 recusa a média nacional como atributo **adicional** de todos os condados
+  (versão C da H03, +2,24%, abaixo do limite); não proíbe o preenchimento do 12, que não tem outro clima.
 - **Capacidade e radiação (decisões 4 e 5).** Nada a tratar aqui: `installed_capacity` e `eic_count` seguem em `cliente`
   (foto de D-2) e a radiação prevista segue em `previsao`; os atributos saem no PR-04.
 - **Feriados (decisão 9, H11).** Biblioteca `holidays`, país EE, **versão 0.111**, gravada na coluna `versao_holidays` e
@@ -120,8 +127,10 @@ em `disponivel_para`.
 **Provas** (`tests/test_dados_disponibilidade.py`, `tests/test_dados_integracao.py`, `tests/test_dados_calendario_neve.py`):
 
 1. Fronteira: a última linha aceita e a primeira recusada de cada base.
-2. Invariância: trocar por valores absurdos (1e9) tudo que vem depois do corte, ou apagar essas linhas, deixa a saída
-   idêntica, base a base, em 9 dias consecutivos de junho **e** num dia de inverno.
+2. Invariância: trocar por valores absurdos (1e9) tudo que vem depois do corte deixa a saída idêntica, base a base (8 bases),
+   em dois dias: 10/06/2022 e 15/01/2022 (inverno, quando hora local ≠ rótulo). Um teste de controle confere que o lixo existe nas
+   bases estragadas e que a saída nunca o contém. Apagar o futuro (alvo, histórico, preços e previsão) também não muda a saída (10/06/2022).
+   Em 9 dias consecutivos de junho confere-se só o limite máximo de cada base (item 1 estendido), não a invariância.
 3. Histórico contra a definição real, não contra a da própria função: em 7 dias (inverno, verão e as duas trocas), todas as
    linhas devolvidas têm rótulo ≤ D-1 10h e nenhuma linha com rótulo ≤ D-1 10h falta.
 4. Dados reais, 7 dias: o conjunto devolvido do histórico é exatamente o dos blocos `data_block_id` ≤ o de D.
@@ -137,6 +146,20 @@ em `disponivel_para`.
 nulos descartados, hora repetida mantida, chaves únicas, junção sem duplicar linhas, condados sem estação e a função de
 disponibilidade sobre a saída gravada. Funciona em qualquer clone e em CI. `tests/test_dados_integracao.py` confere as
 contagens reais e só roda com `data/processado/` presente (o `skip` informa o motivo); rode o pipeline antes de rodar os testes.
+Esses testes leem os Parquet gravados, e por isso `test_a_saida_gravada_e_do_codigo_atual` **falha** se o `sha256` do código em
+`contagens.json` não for o do código atual (uma saída velha não passa em silêncio).
+
+## Pendências para o portão
+
+O PR segue duas leituras que a tabela de disponibilidade do `CLAUDE.md` não diz com estas palavras. Nenhuma foi escrita no
+`CLAUDE.md` (é o documento de regras do projeto; a mudança é do portão):
+
+1. **Histórico pelo `data_block_id` (decidido na revisão deste PR).** O corte é o rótulo de D-1 10h, que é 09h local no inverno. Texto
+   sugerido para a linha do histórico: "tempo medido: rótulo (UTC+3) até D-1 10h, o que equivale ao `data_block_id` do dia D; em hora
+   local, até 09h no horário padrão e até 10h no verão".
+2. **`hours_ahead` do dia D.** Texto sugerido para a linha da previsão: "o dia D cai em `hours_ahead` 22–45 no verão e 23–46 no horário
+   padrão; selecione pela data de `forecast_datetime`".
+3. **Preços e gás: "D-1" = preço do dia D-1, publicado em D-2.** Não foi conferido contra a publicação real do mercado.
 
 ## Fora do escopo
 
