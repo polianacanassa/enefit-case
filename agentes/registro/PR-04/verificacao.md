@@ -90,3 +90,93 @@ Execuções desta verificação (nenhuma alteração no repositório além deste
 - **Se a escolha dos atributos (lista de lags, agregados) olhou as janelas de avaliação:** é uma questão de processo, invisível no diff.
 - **Reprodutibilidade em outra máquina ou com outra versão do LightGBM:** testei só neste ambiente (LightGBM 4.7.0, 4 threads).
 - **Correção do atributo de neve para o próprio dia D:** vem do PR-02 e não foi reverificada aqui; o envenenamento só cobre `dia > D`.
+
+## Revisão 1 — verificação do delta (312afbe..HEAD)
+
+Veredito: APROVADO COM RESSALVAS
+
+Escopo: `git diff 312afbe..HEAD` (3 commits: b441db6, 2684b84, ec3a389; 10 arquivos, +220 −49), na branch `claude/compassionate-dirac-8j0pcq`, depois de `git fetch origin` (a branch local está igual à remota).
+Entradas: o diff, `agentes/registro/PR-04/tarefa.md`, `hipoteses/decisoes.md`, `resultados/modelo_metricas.json` e a seção "Achados" acima. Não recebi a descrição do PR.
+
+Execuções (nenhuma alteração no repositório além desta seção e da linha no CSV; sem commit; a avaliação completa de 14 min **não** foi rodada):
+- `pytest tests/modelo tests/validacao tests/funcionais`: 302 passed, 3 xfailed (294 s), nenhum skip. Os testes com `data/processado` rodaram, incluindo os dois testes novos de integração. São todos os testes que importam `validacao.formato` ou `modelo` (conferido com grep); o resto da suíte não é afetado pelo delta.
+- `bandit` 1.9.4 em `src/modelo/modelo.py` e `src/validacao/formato.py`: 0 achados. Nos testes alterados: só B101 (`assert`), sem relevância.
+- `pip-audit -r requirements.txt` (com `lightgbm==4.7.0`): "No known vulnerabilities found". A versão instalada é 4.7.0.
+- `validar_formato` sobre os dois arquivos de avaliação atuais: `previsoes_baseline.parquet` (1.362.340 linhas) e `previsoes_modelo.parquet` (1.367.540) passam, com 0 nulos em `real_kwh` e `erro_kwh`.
+- Scripts de checagem com `python -I`, gravados no scratchpad: cobertura entre a foto de D-2 e o alvo nos dados reais; arquivo de avaliação com nulos passando no validador (achado R1-2).
+
+### Situação dos achados 1 a 11
+
+| # | Como foi tratado | Conferido em | Situação |
+|---|---|---|---|
+| 1 | A conclusão da H01 foi reescrita pelo inverno, e a decisão 16 foi registrada (mantida por prazo). A revisão foi para as pendências. | docs/modelo.md:8-10, 150-175; hipoteses/decisoes.md:135-145; agentes/evolucao-processo.md:35 | Corrigido. Os números batem com o JSON (ver (c) abaixo). Há uma afirmação nova errada, que eu mesmo introduzi no achado 1 original: achado R1-1. |
+| 2 | Grade feita com a foto de exatamente D-2. `validar_formato` passa a aceitar `real_kwh` e `erro_kwh` nulos, só juntos. Há testes para os dois casos (sintéticos e com dados reais). | src/modelo/modelo.py:112-126; src/validacao/formato.py:54-65; tests/modelo/test_modelo.py:177-238; tests/modelo/test_modelo_integracao.py:45-71 | Corrigido. O delta, porém, enfraquece a validação dos arquivos de avaliação e traz descrições imprecisas: achados R1-2 a R1-5. |
+| 3 | Decisão 15 dispensada por prazo (decisão 17) e registrada como pendência. | hipoteses/decisoes.md:147-149; docs/modelo.md:185-189; agentes/evolucao-processo.md:36 | Registrado como pendência. |
+| 4 | Decisão 11 registrada como aberta (decisão 17) e como pendência. | hipoteses/decisoes.md:151; docs/modelo.md:190-191; agentes/evolucao-processo.md:37 | Pendência registrada, mas a atribuição errada continua em três lugares: achado R1-6. |
+| 5 | Registrado como pendência, com a sobreposição à H24 e os números por estação. | docs/modelo.md:196-199; agentes/evolucao-processo.md:38 | Registrado como pendência. A frase "no sentido da decisão 12" continua em docs/modelo.md:180, mas a pendência a qualifica. |
+| 6 | Registrado como pendência. O código não mudou. | docs/modelo.md:200-202 | Registrado como pendência. |
+| 7 | Registrado como pendência. | docs/modelo.md:203-205 | Registrado como pendência. |
+| 8 | Mudança de contrato registrada em `tarefa.md`, com o teste do corte. | agentes/registro/PR-04/tarefa.md:17, 34-37 | Corrigido. |
+| 9 | `lightgbm==4.7.0`. | requirements.txt:8-9 | Corrigido. pip-audit limpo e versão instalada igual. |
+| 10 | Registrado como pendência. | docs/modelo.md:206-207 | Registrado como pendência. |
+| 11 | Registrado como pendência para o PR-06. | docs/modelo.md:208-209 | Registrado como pendência. |
+
+### Pontos pedidos
+
+- **(a) Nova regra de `validar_formato`.** A regra está implementada como declarada:
+  - `previsto_kwh` continua sem aceitar nulo.
+  - `real_kwh` e `erro_kwh` só podem ser nulos juntos.
+  - A identidade `erro = previsto − real` é conferida nas linhas com alvo.
+  - `erro_eur` precisa ser nulo quando falta preço ou alvo.
+
+  Os testes do PR-03 (`tests/validacao`, `tests/funcionais`) não foram alterados e passam. Nenhum deles testava um `real_kwh` nulo, então nenhum perdeu força. A regra, porém, é incondicional: vale também em `gravar()`, que grava os arquivos de avaliação. Isso **enfraquece** a validação desses arquivos (achado R1-2).
+- **(b) `grade_do_dia`.** A grade usa `c["date"] == D-2` sobre as bases já recortadas por `disponivel_para` (`date ≤ D-2`), então o relógio dos dados segue respeitado. `date` é `datetime64` normalizado. Sem a foto de D-2, a função para com `ValueError` e mensagem clara (há teste). Nos dados reais, nenhum dia de 2021-09-03 a 2023-05-31 fica sem foto de D-2. Os atributos de cliente continuam com `merge_asof ≤ D-2`, o que é coerente.
+- **(c) Números da H01.** Todos batem com `modelo_metricas.json`:
+  - Inverno: com correção 33,3717; sem correção 33,0965; diferença 0,2751.
+  - `h01_so_inverno`: 0,2766, IC [0,0932; 0,4549], 90 dias.
+  - Semente 43 no inverno: 33,3669, diferença 0,0048 ≈ 0,005.
+  - Total: +0,1057, IC [−0,0345; 0,2478].
+  - Euros: (10.933.486 − 10.930.706) / 10.930.706 = 0,025% ≈ 0,03%.
+
+  O texto apresenta o "0,275" (diferença dos MAE agregados) ao lado do IC da média diária (centro em 0,277). Isso é coerente o bastante. "Cerca de 55 vezes" é a razão dos valores arredondados; a razão exata é 57. Nenhuma das duas coisas é achado. O problema está na afirmação qualitativa sobre a estação (R1-1).
+- **(d) Versão do LightGBM.** `lightgbm==4.7.0`, conferido acima.
+
+### Achados do delta
+| # | Severidade (crítica/alta/média/baixa) | Checklist | Arquivo:linha | Descrição | Evidência |
+|---|---|---|---|---|---|
+| R1-1 | média | A — afirmações sem evidência | docs/modelo.md:9, 157-158; hipoteses/decisoes.md:139 | "O inverno é a única estação em que a correção desloca as horas" é falso. A correção desloca o rótulo em todo o horário padrão (UTC+2), de 30/10/2022 a 25/03/2023: 32 dias do outono e 25 da primavera, além dos 90 do inverno. 57 dos 147 dias deslocados (39%) ficam fora do inverno. **O erro vem do meu achado 1 original**, que usou a mesma frase. A direção da conclusão do inverno se mantém, e no outono (+0,018) e na primavera (+0,037) a correção também fica levemente pior. Mesmo assim, a fatia que tem informação é o período de horário padrão, não a estação meteorológica. A frase está na decisão 16, que é registro do portão, e orienta a revisão pendente (evolucao-processo.md:35 manda "comparar por estação"). | `src/dados/tratamento.py:92`: "No horário padrão (UTC+2) a hora local é o rótulo menos 1 h; no verão (UTC+3) é igual ao rótulo." `src/modelo/avaliar.py:33-37`: inverno = dez–fev. `Europe/Tallinn`: UTC+2 em jan–mar e nov–dez. `modelo_metricas.json`, `por_estacao`, com contra sem correção: outono 38,296 contra 38,278; primavera 63,606 contra 63,568. |
+| R1-2 | média | A — vazamento na validação / cálculos (salvaguarda) | src/validacao/formato.py:54-65; src/validacao/formato.py:73-75 (`gravar`); src/validacao/executar.py:85; src/modelo/avaliar.py:149 | A tolerância a nulos em `real_kwh` e `erro_kwh` não depende do contexto. `gravar()`, que grava `previsoes_baseline.parquet` e `previsoes_modelo.parquet`, passa a aceitar linhas de avaliação sem alvo. Era exatamente o defeito que a regra antiga pegava, por exemplo numa junção que perde o alvo. Nesse caso, as métricas não acusam nada: `.mean()` ignora o nulo no MAE, e `n_sem_preco` (avaliar.py:69; validacao/metricas.py:36) conta essas linhas como "sem preço". `resultados/FORMATO.md:56` afirma que os arquivos de avaliação não têm nulo nesses campos, mas nada no código garante isso. `docs/modelo.md:40` diz que o validador aceita nulos "só nessa situação" (dia sem alvo), mas o validador não tem como saber disso. Hoje não há dano, porque os dois arquivos atuais têm 0 nulos e a avaliação em massa usa as linhas do alvo como grade. A salvaguarda, porém, se perdeu. | Script com `python -I` (scratchpad/formato_check.py): 1.000 linhas de `previsoes_modelo.parquet`, 300 delas com `real_kwh`, `erro_kwh` e `erro_eur` nulos. `validar_formato` e `gravar` aceitam o arquivo; o MAE muda de 28,574 para 29,757 sem erro, e `n_sem_preco` passa a contar 300. Não há teste de que um arquivo de avaliação com alvo nulo seja recusado. |
+| R1-3 | baixa | A — afirmações sem evidência | resultados/FORMATO.md:21; docs/modelo.md:39-40; src/modelo/modelo.py:133-134 | "Nulo só em previsão de dia sem alvo" descreve um caso por dia, mas os nulos acontecem por linha. Num dia **com** alvo, um segmento da foto de D-2 que não tem alvo em D sai com `real_kwh` e `erro_kwh` nulos, misturado às linhas preenchidas. Isso é coerente com a grade da foto, mas o contrato escrito não descreve esse caso. | Dados reais, janelas de 2022-04-01 a 2023-05-31: 40 segmentos-dia da foto de D-2 sem alvo em D, em 36 dias (por exemplo, condado 7, is_business 0, product_type 2 em 2022-05-01 e 2022-05-02). |
+| R1-4 | baixa | A — afirmações sem evidência (teste) | tests/modelo/test_modelo_integracao.py:71 | `assert len(sem) >= len(com)` é uma tautologia. A grade não depende do alvo, então os dois comprimentos são sempre iguais. O comentário ("a grade da foto prevê também segmentos sem alvo no dia") afirma algo que o teste não verifica. Ele não confere que `com` tem linhas nulas quando há segmento da foto sem alvo. | `modelo.py:146-151`: a grade vem de `disp` (sem uso do alvo de D), e o alvo entra só num `merge how="left"`. |
+| R1-5 | baixa | A — afirmações sem evidência | docs/modelo.md:219-220 | Os "180 segmentos-dia em 49 dias" incluem 122 segmentos-dia de 2021-09-01 e 2021-09-02. Nesses dias não há nenhuma foto de D-2, e `prever` para com `ValueError`: não é um caso de "segmento que fica sem previsão". Os segmentos novos de fato são 58 segmentos-dia em 47 dias no período todo e 36 em 35 dias (1.728 linhas do alvo) nas janelas de avaliação. | Script `python -I` (scratchpad/grade_check2.py): 58 + 122 = 180 e 47 + 2 = 49. |
+| R1-6 | baixa | A — afirmações sem evidência | docs/modelo.md:4; src/modelo/modelo.py:1; requirements.txt:8 | O achado 4 foi tratado como pendência, mas a atribuição errada continua: "decisão 11: modelos separados ficam para a H22" e "LightGBM único [...] decisão 11". Agora o documento se contradiz, porque a seção 6 (docs/modelo.md:190-191) e a decisão 17 dizem que a decisão 11 continua aberta. | grep "decisão 11" nos três arquivos. |
+
+### Cobertura do checklist (delta)
+
+**Checklist A — Integridade dos dados e dos cálculos**
+- **Vazamento temporal: OK.**
+  - A grade usa só a foto de D-2, dentro do recorte de `disponivel_para`.
+  - O alvo de D entra só na coluna de comparação. `test_prever_com_e_sem_alvo_dao_a_mesma_previsao` prova que `previsto_kwh` não muda.
+  - Nenhum atributo novo.
+- **Vazamento na validação:** sem mudança de janelas nem de ajuste. A salvaguarda do formato foi enfraquecida (R1-2).
+- **Junções:** a grade é um produto cruzado de segmentos únicos (`drop_duplicates`), consumo e produção e as horas de D (sem as 03h nos dias de troca). Não há risco de duplicação, e o validador continua recusando chave duplicada.
+- **Cálculos:** `erro_eur` segue igual a |erro| × preço ÷ 1000 nas linhas com alvo e preço, e é nulo nas outras. Os números da H01 foram conferidos (ver (c)).
+- **Afirmações sem evidência:** R1-1, R1-3, R1-4, R1-5 e R1-6.
+- **Tratamentos:** as dispensas das decisões 15 e 11 e a manutenção da decisão 1 estão registradas como decisão do portão em `decisoes.md` (decisões 16 e 17) e em `evolucao-processo.md`.
+
+**Checklist B — Segurança do código**
+- Segredos: nenhum no delta. O grep por password, token, secret, postgres, neon e KAGGLE_KEY só encontrou a palavra "tokens" num texto.
+- `.gitignore`: não foi tocado.
+- Dependências: nenhuma nova. `lightgbm` passou a ter versão exata, e o pip-audit está limpo.
+- Execução de comandos: nenhum `subprocess`, `eval` ou `exec`.
+- Caminhos de arquivo: nenhum caminho novo vindo de entrada.
+- bandit: 0 achados em `src`.
+- Entrada de `prever`: `D` continua sem validação de tipo e intervalo (achado 11, pendência para o PR-06). O delta acrescenta a mensagem clara para dia sem foto de D-2.
+
+### Itens do checklist não aplicáveis (delta)
+- B: SQL, usuário somente leitura, API e painel, variáveis de ambiente e credenciais, Docker e Actions, `.claude/agents/`. O delta não toca em nada disso.
+
+### O que não consegui verificar e por quê
+- **Avaliação completa:** não rodei, por instrução. Os JSON de resultados não mudaram no delta e os arquivos de avaliação atuais continuam válidos; nada no delta altera o caminho em massa (`avaliar.py` não foi tocado).
+- **Se as dispensas e a manutenção "por prazo" foram de fato decididas no portão humano:** os arquivos as declaram como decisão do portão, mas a origem da decisão não aparece no diff.
+- **A suíte completa:** rodei só os testes que dependem dos módulos alterados (302 + 3 xfail). Os outros testes não importam `validacao.formato` nem `modelo`.
