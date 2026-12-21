@@ -1,0 +1,1399 @@
+{
+  "janelas": [
+    {
+      "nome": "J1",
+      "inicio": "2022-04-01",
+      "fim": "2022-05-31"
+    },
+    {
+      "nome": "J2",
+      "inicio": "2022-06-01",
+      "fim": "2022-07-31"
+    },
+    {
+      "nome": "J3",
+      "inicio": "2022-08-01",
+      "fim": "2022-09-30"
+    },
+    {
+      "nome": "J4",
+      "inicio": "2022-10-01",
+      "fim": "2022-11-30"
+    },
+    {
+      "nome": "J5",
+      "inicio": "2022-12-01",
+      "fim": "2023-01-31"
+    },
+    {
+      "nome": "J6",
+      "inicio": "2023-02-01",
+      "fim": "2023-03-31"
+    },
+    {
+      "nome": "J7",
+      "inicio": "2023-04-01",
+      "fim": "2023-05-31"
+    }
+  ],
+  "parametros": {
+    "objective": "regression",
+    "learning_rate": 0.05,
+    "num_leaves": 63,
+    "min_child_samples": 50,
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 1,
+    "lambda_l2": 1.0,
+    "seed": 42,
+    "deterministic": true,
+    "force_row_wise": true,
+    "num_threads": 4,
+    "verbosity": -1
+  },
+  "lag_baseline_horas": 168,
+  "modelo_principal": {
+    "geral": {
+      "n": 1367540,
+      "mae_kwh": 49.18127838315057,
+      "erro_eur_medio": 8.012521421272048,
+      "erro_eur_total": 10933486.105396772,
+      "erro_eur_total_sem_pico": 10890692.49255692,
+      "n_sem_preco": 2990
+    },
+    "por_is_consumption": {
+      "0": {
+        "n": 683770,
+        "mae_kwh": 37.791657267221275,
+        "erro_eur_medio": 5.6927795665689755,
+        "erro_eur_total": 3884041.1787808477,
+        "erro_eur_total_sem_pico": 3865566.2051181,
+        "n_sem_preco": 1495
+      },
+      "1": {
+        "n": 683770,
+        "mae_kwh": 60.57089949907984,
+        "erro_eur_medio": 10.332263275975118,
+        "erro_eur_total": 7049444.926615924,
+        "erro_eur_total_sem_pico": 7025126.287438821,
+        "n_sem_preco": 1495
+      }
+    },
+    "por_estacao": {
+      "inverno": {
+        "n": 288720,
+        "mae_kwh": 33.371673776861186,
+        "erro_eur_medio": 5.5329537122732555,
+        "erro_eur_total": 1597474.3958075342,
+        "erro_eur_total_sem_pico": 1597474.3958075342,
+        "n_sem_preco": 0
+      },
+      "outono": {
+        "n": 296888,
+        "mae_kwh": 38.29614143034828,
+        "erro_eur_medio": 8.61922002502053,
+        "erro_eur_total": 2558942.994788295,
+        "erro_eur_total_sem_pico": 2558942.994788295,
+        "n_sem_preco": 0
+      },
+      "primavera": {
+        "n": 489036,
+        "mae_kwh": 63.60550373055461,
+        "erro_eur_medio": 5.852183977697207,
+        "erro_eur_total": 2844430.6136238165,
+        "erro_eur_total_sem_pico": 2844430.613623816,
+        "n_sem_preco": 2990
+      },
+      "verao": {
+        "n": 292896,
+        "mae_kwh": 51.71545472758117,
+        "erro_eur_medio": 13.426738846474949,
+        "erro_eur_total": 3932638.1011771266,
+        "erro_eur_total_sem_pico": 3889844.4883372756,
+        "n_sem_preco": 0
+      }
+    },
+    "por_estacao_e_is_consumption": {
+      "inverno|0": {
+        "n": 144360,
+        "mae_kwh": 6.631892740279844,
+        "erro_eur_medio": 0.9351812132057535,
+        "erro_eur_total": 135002.75993838257,
+        "erro_eur_total_sem_pico": 135002.75993838257,
+        "n_sem_preco": 0
+      },
+      "inverno|1": {
+        "n": 144360,
+        "mae_kwh": 60.11145481344253,
+        "erro_eur_medio": 10.130726211340756,
+        "erro_eur_total": 1462471.6358691514,
+        "erro_eur_total_sem_pico": 1462471.6358691514,
+        "n_sem_preco": 0
+      },
+      "outono|0": {
+        "n": 148444,
+        "mae_kwh": 21.904307964542095,
+        "erro_eur_medio": 5.040348385670416,
+        "erro_eur_total": 748209.4757624592,
+        "erro_eur_total_sem_pico": 748209.4757624592,
+        "n_sem_preco": 0
+      },
+      "outono|1": {
+        "n": 148444,
+        "mae_kwh": 54.687974896154444,
+        "erro_eur_medio": 12.198091664370645,
+        "erro_eur_total": 1810733.5190258361,
+        "erro_eur_total_sem_pico": 1810733.5190258361,
+        "n_sem_preco": 0
+      },
+      "primavera|0": {
+        "n": 244518,
+        "mae_kwh": 60.216175184281795,
+        "erro_eur_medio": 5.058436004932841,
+        "erro_eur_total": 1229316.2932267939,
+        "erro_eur_total_sem_pico": 1229316.2932267939,
+        "n_sem_preco": 1495
+      },
+      "primavera|1": {
+        "n": 244518,
+        "mae_kwh": 66.99483227682744,
+        "erro_eur_medio": 6.64593195046157,
+        "erro_eur_total": 1615114.3203970222,
+        "erro_eur_total_sem_pico": 1615114.3203970222,
+        "n_sem_preco": 1495
+      },
+      "verao|0": {
+        "n": 146448,
+        "mae_kwh": 47.169777930885985,
+        "erro_eur_medio": 12.096530166702259,
+        "erro_eur_total": 1771512.6498532123,
+        "erro_eur_total_sem_pico": 1753037.6761904643,
+        "n_sem_preco": 0
+      },
+      "verao|1": {
+        "n": 146448,
+        "mae_kwh": 56.261131524276344,
+        "erro_eur_medio": 14.75694752624764,
+        "erro_eur_total": 2161125.4513239143,
+        "erro_eur_total_sem_pico": 2136806.812146811,
+        "n_sem_preco": 0
+      }
+    },
+    "por_janela": {
+      "J1": {
+        "n": 197472,
+        "mae_kwh": 58.44201415994015,
+        "erro_eur_medio": 7.653713453454844,
+        "erro_eur_total": 1511394.103080635,
+        "erro_eur_total_sem_pico": 1511394.103080635,
+        "n_sem_preco": 0
+      },
+      "J2": {
+        "n": 194688,
+        "mae_kwh": 55.01756372416068,
+        "erro_eur_medio": 11.037362691559643,
+        "erro_eur_total": 2148842.0676943636,
+        "erro_eur_total_sem_pico": 2148842.0676943636,
+        "n_sem_preco": 0
+      },
+      "J3": {
+        "n": 194688,
+        "mae_kwh": 43.97914174702499,
+        "erro_eur_medio": 14.591664776775596,
+        "erro_eur_total": 2840822.032060887,
+        "erro_eur_total_sem_pico": 2798028.4192210357,
+        "n_sem_preco": 0
+      },
+      "J4": {
+        "n": 200408,
+        "mae_kwh": 36.14348763566652,
+        "erro_eur_medio": 7.494296615954307,
+        "erro_eur_total": 1501916.996210171,
+        "erro_eur_total_sem_pico": 1501916.996210171,
+        "n_sem_preco": 0
+      },
+      "J5": {
+        "n": 198912,
+        "mae_kwh": 33.47739440678967,
+        "erro_eur_medio": 6.211316109638562,
+        "erro_eur_total": 1235505.3100004257,
+        "erro_eur_total_sem_pico": 1235505.3100004257,
+        "n_sem_preco": 0
+      },
+      "J6": {
+        "n": 188028,
+        "mae_kwh": 46.88200695378387,
+        "erro_eur_medio": 4.776556245342574,
+        "erro_eur_total": 898126.3176992735,
+        "erro_eur_total_sem_pico": 898126.3176992735,
+        "n_sem_preco": 0
+      },
+      "J7": {
+        "n": 193344,
+        "mae_kwh": 70.99058608123214,
+        "erro_eur_medio": 4.186301725474727,
+        "erro_eur_total": 796879.2786510161,
+        "erro_eur_total_sem_pico": 796879.2786510161,
+        "n_sem_preco": 2990
+      }
+    }
+  },
+  "contra_baseline": {
+    "n_linhas_comuns": 1362340,
+    "modelo": {
+      "geral": {
+        "n": 1362340,
+        "mae_kwh": 49.284472903832366,
+        "erro_eur_medio": 8.03386365904213,
+        "erro_eur_total": 10920832.564918919,
+        "erro_eur_total_sem_pico": 10878038.952079069,
+        "n_sem_preco": 2990
+      },
+      "por_is_consumption": {
+        "0": {
+          "n": 681170,
+          "mae_kwh": 37.900056669399774,
+          "erro_eur_medio": 5.710376209601468,
+          "erro_eur_total": 3881199.9502608776,
+          "erro_eur_total_sem_pico": 3862724.9765981305,
+          "n_sem_preco": 1495
+        },
+        "1": {
+          "n": 681170,
+          "mae_kwh": 60.66888913826496,
+          "erro_eur_medio": 10.35735110848279,
+          "erro_eur_total": 7039632.614658041,
+          "erro_eur_total_sem_pico": 7015313.975480937,
+          "n_sem_preco": 1495
+        }
+      },
+      "por_estacao": {
+        "inverno": {
+          "n": 287760,
+          "mae_kwh": 33.403951405874146,
+          "erro_eur_medio": 5.541992234506188,
+          "erro_eur_total": 1594763.6854015007,
+          "erro_eur_total_sem_pico": 1594763.6854015007,
+          "n_sem_preco": 0
+        },
+        "outono": {
+          "n": 295744,
+          "mae_kwh": 38.37130639032548,
+          "erro_eur_medio": 8.637730447966762,
+          "erro_eur_total": 2554556.953603482,
+          "erro_eur_total_sem_pico": 2554556.953603482,
+          "n_sem_preco": 0
+        },
+        "primavera": {
+          "n": 486276,
+          "mae_kwh": 63.82852833903982,
+          "erro_eur_medio": 5.875281998756136,
+          "erro_eur_total": 2839441.536050858,
+          "erro_eur_total_sem_pico": 2839441.536050858,
+          "n_sem_preco": 2990
+        },
+        "verao": {
+          "n": 292560,
+          "mae_kwh": 51.76210922736292,
+          "erro_eur_medio": 13.440218723896221,
+          "erro_eur_total": 3932070.3898630785,
+          "erro_eur_total_sem_pico": 3889276.777023227,
+          "n_sem_preco": 0
+        }
+      },
+      "por_estacao_e_is_consumption": {
+        "inverno|0": {
+          "n": 143880,
+          "mae_kwh": 6.643382536506318,
+          "erro_eur_medio": 0.9371780448392943,
+          "erro_eur_total": 134841.17709147767,
+          "erro_eur_total_sem_pico": 134841.17709147767,
+          "n_sem_preco": 0
+        },
+        "inverno|1": {
+          "n": 143880,
+          "mae_kwh": 60.16452027524196,
+          "erro_eur_medio": 10.146806424173082,
+          "erro_eur_total": 1459922.508310023,
+          "erro_eur_total_sem_pico": 1459922.508310023,
+          "n_sem_preco": 0
+        },
+        "outono|0": {
+          "n": 147872,
+          "mae_kwh": 21.962736880827325,
+          "erro_eur_medio": 5.050953764913636,
+          "erro_eur_total": 746894.6351253092,
+          "erro_eur_total_sem_pico": 746894.6351253092,
+          "n_sem_preco": 0
+        },
+        "outono|1": {
+          "n": 147872,
+          "mae_kwh": 54.77987589982363,
+          "erro_eur_medio": 12.224507131019887,
+          "erro_eur_total": 1807662.3184781729,
+          "erro_eur_total_sem_pico": 1807662.3184781729,
+          "n_sem_preco": 0
+        },
+        "primavera|0": {
+          "n": 243138,
+          "mae_kwh": 60.48518498121649,
+          "erro_eur_medio": 5.082495242017395,
+          "erro_eur_total": 1228149.3977668094,
+          "erro_eur_total_sem_pico": 1228149.3977668094,
+          "n_sem_preco": 1495
+        },
+        "primavera|1": {
+          "n": 243138,
+          "mae_kwh": 67.17187169686315,
+          "erro_eur_medio": 6.668068755494876,
+          "erro_eur_total": 1611292.1382840483,
+          "erro_eur_total_sem_pico": 1611292.1382840485,
+          "n_sem_preco": 1495
+        },
+        "verao|0": {
+          "n": 146280,
+          "mae_kwh": 47.2150053878712,
+          "erro_eur_medio": 12.109069867905944,
+          "erro_eur_total": 1771314.7402772815,
+          "erro_eur_total_sem_pico": 1752839.7666145335,
+          "n_sem_preco": 0
+        },
+        "verao|1": {
+          "n": 146280,
+          "mae_kwh": 56.30921306685465,
+          "erro_eur_medio": 14.771367579886498,
+          "erro_eur_total": 2160755.649585797,
+          "erro_eur_total_sem_pico": 2136437.010408693,
+          "n_sem_preco": 0
+        }
+      },
+      "por_janela": {
+        "J1": {
+          "n": 197002,
+          "mae_kwh": 58.54253357463523,
+          "erro_eur_medio": 7.668558068624517,
+          "erro_eur_total": 1510721.276635167,
+          "erro_eur_total_sem_pico": 1510721.276635167,
+          "n_sem_preco": 0
+        },
+        "J2": {
+          "n": 194352,
+          "mae_kwh": 55.09350196549084,
+          "erro_eur_medio": 11.053523279309271,
+          "erro_eur_total": 2148274.3563803155,
+          "erro_eur_total_sem_pico": 2148274.3563803155,
+          "n_sem_preco": 0
+        },
+        "J3": {
+          "n": 194352,
+          "mae_kwh": 44.02661445644415,
+          "erro_eur_medio": 14.607348109153708,
+          "erro_eur_total": 2838967.3197102416,
+          "erro_eur_total_sem_pico": 2796173.70687039,
+          "n_sem_preco": 0
+        },
+        "J4": {
+          "n": 199600,
+          "mae_kwh": 36.20948620151205,
+          "erro_eur_medio": 7.511952241362744,
+          "erro_eur_total": 1499385.6673760037,
+          "erro_eur_total_sem_pico": 1499385.6673760037,
+          "n_sem_preco": 0
+        },
+        "J5": {
+          "n": 198672,
+          "mae_kwh": 33.489552246821354,
+          "erro_eur_medio": 6.215418303931489,
+          "erro_eur_total": 1234829.5852786768,
+          "erro_eur_total_sem_pico": 1234829.5852786768,
+          "n_sem_preco": 0
+        },
+        "J6": {
+          "n": 187068,
+          "mae_kwh": 46.96027074994016,
+          "erro_eur_medio": 4.78471993775172,
+          "erro_eur_total": 895067.9893153388,
+          "erro_eur_total_sem_pico": 895067.9893153388,
+          "n_sem_preco": 0
+        },
+        "J7": {
+          "n": 191294,
+          "mae_kwh": 71.50985421000493,
+          "erro_eur_medio": 4.214389339701631,
+          "erro_eur_total": 793586.370223176,
+          "erro_eur_total_sem_pico": 793586.370223176,
+          "n_sem_preco": 2990
+        }
+      }
+    },
+    "baseline": {
+      "geral": {
+        "n": 1362340,
+        "mae_kwh": 69.96941242788144,
+        "erro_eur_medio": 11.183742974497473,
+        "erro_eur_total": 15202621.01238314,
+        "erro_eur_total_sem_pico": 15170423.78038314,
+        "n_sem_preco": 2990
+      },
+      "por_is_consumption": {
+        "0": {
+          "n": 681170,
+          "mae_kwh": 62.50262905442108,
+          "erro_eur_medio": 9.716484965392754,
+          "erro_eur_total": 6604051.91885332,
+          "erro_eur_total_sem_pico": 6586851.35885332,
+          "n_sem_preco": 1495
+        },
+        "1": {
+          "n": 681170,
+          "mae_kwh": 77.43619580134181,
+          "erro_eur_medio": 12.651000983602193,
+          "erro_eur_total": 8598569.09352982,
+          "erro_eur_total_sem_pico": 8583572.42152982,
+          "n_sem_preco": 1495
+        }
+      },
+      "por_estacao": {
+        "inverno": {
+          "n": 287760,
+          "mae_kwh": 46.4337655059772,
+          "erro_eur_medio": 6.8334457712890595,
+          "erro_eur_total": 1966392.3551461399,
+          "erro_eur_total_sem_pico": 1966392.3551461399,
+          "n_sem_preco": 0
+        },
+        "outono": {
+          "n": 295744,
+          "mae_kwh": 54.245616222138075,
+          "erro_eur_medio": 11.923177229334087,
+          "erro_eur_total": 3526208.12651218,
+          "erro_eur_total_sem_pico": 3526208.12651218,
+          "n_sem_preco": 0
+        },
+        "primavera": {
+          "n": 486276,
+          "mae_kwh": 89.93017147052291,
+          "erro_eur_medio": 8.27976857303369,
+          "erro_eur_total": 4001496.23458716,
+          "erro_eur_total_sem_pico": 4001496.23458716,
+          "n_sem_preco": 2990
+        },
+        "verao": {
+          "n": 292560,
+          "mae_kwh": 75.83623659762101,
+          "erro_eur_medio": 19.512319852808517,
+          "erro_eur_total": 5708524.29613766,
+          "erro_eur_total_sem_pico": 5676327.06413766,
+          "n_sem_preco": 0
+        }
+      },
+      "por_estacao_e_is_consumption": {
+        "inverno|0": {
+          "n": 143880,
+          "mae_kwh": 9.834513518209619,
+          "erro_eur_medio": 1.3197387180415625,
+          "erro_eur_total": 189884.00675182,
+          "erro_eur_total_sem_pico": 189884.00675182,
+          "n_sem_preco": 0
+        },
+        "inverno|1": {
+          "n": 143880,
+          "mae_kwh": 83.0330174937448,
+          "erro_eur_medio": 12.347152824536558,
+          "erro_eur_total": 1776508.3483943199,
+          "erro_eur_total_sem_pico": 1776508.3483943199,
+          "n_sem_preco": 0
+        },
+        "outono|0": {
+          "n": 147872,
+          "mae_kwh": 42.55233210479334,
+          "erro_eur_medio": 9.386955181729064,
+          "erro_eur_total": 1388067.83663264,
+          "erro_eur_total_sem_pico": 1388067.83663264,
+          "n_sem_preco": 0
+        },
+        "outono|1": {
+          "n": 147872,
+          "mae_kwh": 65.9389003394828,
+          "erro_eur_medio": 14.459399276939113,
+          "erro_eur_total": 2138140.2898795404,
+          "erro_eur_total_sem_pico": 2138140.2898795404,
+          "n_sem_preco": 0
+        },
+        "primavera|0": {
+          "n": 243138,
+          "mae_kwh": 94.05300769110546,
+          "erro_eur_medio": 8.254377851679461,
+          "erro_eur_total": 1994612.6272133798,
+          "erro_eur_total_sem_pico": 1994612.62721338,
+          "n_sem_preco": 1495
+        },
+        "primavera|1": {
+          "n": 243138,
+          "mae_kwh": 85.80733524994035,
+          "erro_eur_medio": 8.305159294387918,
+          "erro_eur_total": 2006883.6073737799,
+          "erro_eur_total_sem_pico": 2006883.60737378,
+          "n_sem_preco": 1495
+        },
+        "verao|0": {
+          "n": 146280,
+          "mae_kwh": 82.03286430817609,
+          "erro_eur_medio": 20.723868254412636,
+          "erro_eur_total": 3031487.4482554803,
+          "erro_eur_total_sem_pico": 3014286.8882554797,
+          "n_sem_preco": 0
+        },
+        "verao|1": {
+          "n": 146280,
+          "mae_kwh": 69.63960888706589,
+          "erro_eur_medio": 18.3007714512044,
+          "erro_eur_total": 2677036.84788218,
+          "erro_eur_total_sem_pico": 2662040.1758821798,
+          "n_sem_preco": 0
+        }
+      },
+      "por_janela": {
+        "J1": {
+          "n": 197002,
+          "mae_kwh": 75.4609493609202,
+          "erro_eur_medio": 10.042535729902742,
+          "erro_eur_total": 1978399.6238623,
+          "erro_eur_total_sem_pico": 1978399.6238623,
+          "n_sem_preco": 0
+        },
+        "J2": {
+          "n": 194352,
+          "mae_kwh": 80.64951785934798,
+          "erro_eur_medio": 16.23020407611051,
+          "erro_eur_total": 3154372.62260023,
+          "erro_eur_total_sem_pico": 3154372.62260023,
+          "n_sem_preco": 0
+        },
+        "J3": {
+          "n": 194352,
+          "mae_kwh": 65.77037985716638,
+          "erro_eur_medio": 21.065938939297666,
+          "erro_eur_total": 4094207.36473038,
+          "erro_eur_total_sem_pico": 4062010.1327303797,
+          "n_sem_preco": 0
+        },
+        "J4": {
+          "n": 199600,
+          "mae_kwh": 48.96024520040079,
+          "erro_eur_medio": 9.950663503603355,
+          "erro_eur_total": 1986152.4353192297,
+          "erro_eur_total_sem_pico": 1986152.4353192297,
+          "n_sem_preco": 0
+        },
+        "J5": {
+          "n": 198672,
+          "mae_kwh": 45.66064473604735,
+          "erro_eur_medio": 7.221015370173603,
+          "erro_eur_total": 1434613.5656231302,
+          "erro_eur_total_sem_pico": 1434613.5656231302,
+          "n_sem_preco": 0
+        },
+        "J6": {
+          "n": 187068,
+          "mae_kwh": 69.13469806166742,
+          "erro_eur_medio": 7.09776847394338,
+          "erro_eur_total": 1327765.3528836402,
+          "erro_eur_total_sem_pico": 1327765.3528836402,
+          "n_sem_preco": 0
+        },
+        "J7": {
+          "n": 191294,
+          "mae_kwh": 105.71332697314082,
+          "erro_eur_medio": 6.516643551726093,
+          "erro_eur_total": 1227110.0473642303,
+          "erro_eur_total_sem_pico": 1227110.04736423,
+          "n_sem_preco": 2990
+        }
+      }
+    },
+    "n_linhas_modelo_sem_baseline": 5200
+  },
+  "variantes": {
+    "com_correcao_fuso": {
+      "geral": {
+        "n": 1367540,
+        "mae_kwh": 49.18127838315057,
+        "erro_eur_medio": 8.012521421272048,
+        "erro_eur_total": 10933486.105396772,
+        "erro_eur_total_sem_pico": 10890692.49255692,
+        "n_sem_preco": 2990
+      },
+      "por_is_consumption": {
+        "0": {
+          "n": 683770,
+          "mae_kwh": 37.791657267221275,
+          "erro_eur_medio": 5.6927795665689755,
+          "erro_eur_total": 3884041.1787808477,
+          "erro_eur_total_sem_pico": 3865566.2051181,
+          "n_sem_preco": 1495
+        },
+        "1": {
+          "n": 683770,
+          "mae_kwh": 60.57089949907984,
+          "erro_eur_medio": 10.332263275975118,
+          "erro_eur_total": 7049444.926615924,
+          "erro_eur_total_sem_pico": 7025126.287438821,
+          "n_sem_preco": 1495
+        }
+      },
+      "por_estacao": {
+        "inverno": {
+          "n": 288720,
+          "mae_kwh": 33.371673776861186,
+          "erro_eur_medio": 5.5329537122732555,
+          "erro_eur_total": 1597474.3958075342,
+          "erro_eur_total_sem_pico": 1597474.3958075342,
+          "n_sem_preco": 0
+        },
+        "outono": {
+          "n": 296888,
+          "mae_kwh": 38.29614143034828,
+          "erro_eur_medio": 8.61922002502053,
+          "erro_eur_total": 2558942.994788295,
+          "erro_eur_total_sem_pico": 2558942.994788295,
+          "n_sem_preco": 0
+        },
+        "primavera": {
+          "n": 489036,
+          "mae_kwh": 63.60550373055461,
+          "erro_eur_medio": 5.852183977697207,
+          "erro_eur_total": 2844430.6136238165,
+          "erro_eur_total_sem_pico": 2844430.613623816,
+          "n_sem_preco": 2990
+        },
+        "verao": {
+          "n": 292896,
+          "mae_kwh": 51.71545472758117,
+          "erro_eur_medio": 13.426738846474949,
+          "erro_eur_total": 3932638.1011771266,
+          "erro_eur_total_sem_pico": 3889844.4883372756,
+          "n_sem_preco": 0
+        }
+      },
+      "por_estacao_e_is_consumption": {
+        "inverno|0": {
+          "n": 144360,
+          "mae_kwh": 6.631892740279844,
+          "erro_eur_medio": 0.9351812132057535,
+          "erro_eur_total": 135002.75993838257,
+          "erro_eur_total_sem_pico": 135002.75993838257,
+          "n_sem_preco": 0
+        },
+        "inverno|1": {
+          "n": 144360,
+          "mae_kwh": 60.11145481344253,
+          "erro_eur_medio": 10.130726211340756,
+          "erro_eur_total": 1462471.6358691514,
+          "erro_eur_total_sem_pico": 1462471.6358691514,
+          "n_sem_preco": 0
+        },
+        "outono|0": {
+          "n": 148444,
+          "mae_kwh": 21.904307964542095,
+          "erro_eur_medio": 5.040348385670416,
+          "erro_eur_total": 748209.4757624592,
+          "erro_eur_total_sem_pico": 748209.4757624592,
+          "n_sem_preco": 0
+        },
+        "outono|1": {
+          "n": 148444,
+          "mae_kwh": 54.687974896154444,
+          "erro_eur_medio": 12.198091664370645,
+          "erro_eur_total": 1810733.5190258361,
+          "erro_eur_total_sem_pico": 1810733.5190258361,
+          "n_sem_preco": 0
+        },
+        "primavera|0": {
+          "n": 244518,
+          "mae_kwh": 60.216175184281795,
+          "erro_eur_medio": 5.058436004932841,
+          "erro_eur_total": 1229316.2932267939,
+          "erro_eur_total_sem_pico": 1229316.2932267939,
+          "n_sem_preco": 1495
+        },
+        "primavera|1": {
+          "n": 244518,
+          "mae_kwh": 66.99483227682744,
+          "erro_eur_medio": 6.64593195046157,
+          "erro_eur_total": 1615114.3203970222,
+          "erro_eur_total_sem_pico": 1615114.3203970222,
+          "n_sem_preco": 1495
+        },
+        "verao|0": {
+          "n": 146448,
+          "mae_kwh": 47.169777930885985,
+          "erro_eur_medio": 12.096530166702259,
+          "erro_eur_total": 1771512.6498532123,
+          "erro_eur_total_sem_pico": 1753037.6761904643,
+          "n_sem_preco": 0
+        },
+        "verao|1": {
+          "n": 146448,
+          "mae_kwh": 56.261131524276344,
+          "erro_eur_medio": 14.75694752624764,
+          "erro_eur_total": 2161125.4513239143,
+          "erro_eur_total_sem_pico": 2136806.812146811,
+          "n_sem_preco": 0
+        }
+      },
+      "por_janela": {
+        "J1": {
+          "n": 197472,
+          "mae_kwh": 58.44201415994015,
+          "erro_eur_medio": 7.653713453454844,
+          "erro_eur_total": 1511394.103080635,
+          "erro_eur_total_sem_pico": 1511394.103080635,
+          "n_sem_preco": 0
+        },
+        "J2": {
+          "n": 194688,
+          "mae_kwh": 55.01756372416068,
+          "erro_eur_medio": 11.037362691559643,
+          "erro_eur_total": 2148842.0676943636,
+          "erro_eur_total_sem_pico": 2148842.0676943636,
+          "n_sem_preco": 0
+        },
+        "J3": {
+          "n": 194688,
+          "mae_kwh": 43.97914174702499,
+          "erro_eur_medio": 14.591664776775596,
+          "erro_eur_total": 2840822.032060887,
+          "erro_eur_total_sem_pico": 2798028.4192210357,
+          "n_sem_preco": 0
+        },
+        "J4": {
+          "n": 200408,
+          "mae_kwh": 36.14348763566652,
+          "erro_eur_medio": 7.494296615954307,
+          "erro_eur_total": 1501916.996210171,
+          "erro_eur_total_sem_pico": 1501916.996210171,
+          "n_sem_preco": 0
+        },
+        "J5": {
+          "n": 198912,
+          "mae_kwh": 33.47739440678967,
+          "erro_eur_medio": 6.211316109638562,
+          "erro_eur_total": 1235505.3100004257,
+          "erro_eur_total_sem_pico": 1235505.3100004257,
+          "n_sem_preco": 0
+        },
+        "J6": {
+          "n": 188028,
+          "mae_kwh": 46.88200695378387,
+          "erro_eur_medio": 4.776556245342574,
+          "erro_eur_total": 898126.3176992735,
+          "erro_eur_total_sem_pico": 898126.3176992735,
+          "n_sem_preco": 0
+        },
+        "J7": {
+          "n": 193344,
+          "mae_kwh": 70.99058608123214,
+          "erro_eur_medio": 4.186301725474727,
+          "erro_eur_total": 796879.2786510161,
+          "erro_eur_total_sem_pico": 796879.2786510161,
+          "n_sem_preco": 2990
+        }
+      }
+    },
+    "sem_correcao_fuso": {
+      "geral": {
+        "n": 1367540,
+        "mae_kwh": 49.078948037725624,
+        "erro_eur_medio": 8.010484135101079,
+        "erro_eur_total": 10930706.126552178,
+        "erro_eur_total_sem_pico": 10886206.102876369,
+        "n_sem_preco": 2990
+      },
+      "por_is_consumption": {
+        "0": {
+          "n": 683770,
+          "mae_kwh": 37.9379073041867,
+          "erro_eur_medio": 5.73088174360984,
+          "erro_eur_total": 3910037.3416214036,
+          "erro_eur_total_sem_pico": 3892207.9979824284,
+          "n_sem_preco": 1495
+        },
+        "1": {
+          "n": 683770,
+          "mae_kwh": 60.219988771264546,
+          "erro_eur_medio": 10.290086526592315,
+          "erro_eur_total": 7020668.784930772,
+          "erro_eur_total_sem_pico": 6993998.10489394,
+          "n_sem_preco": 1495
+        }
+      },
+      "por_estacao": {
+        "inverno": {
+          "n": 288720,
+          "mae_kwh": 33.096540975662094,
+          "erro_eur_medio": 5.4616037961112,
+          "erro_eur_total": 1576874.2480132258,
+          "erro_eur_total_sem_pico": 1576874.2480132258,
+          "n_sem_preco": 0
+        },
+        "outono": {
+          "n": 296888,
+          "mae_kwh": 38.27803750534673,
+          "erro_eur_medio": 8.607282570949591,
+          "erro_eur_total": 2555398.907924082,
+          "erro_eur_total_sem_pico": 2555398.907924082,
+          "n_sem_preco": 0
+        },
+        "primavera": {
+          "n": 489036,
+          "mae_kwh": 63.56813734179498,
+          "erro_eur_medio": 5.8990568774191505,
+          "erro_eur_total": 2867212.9990420686,
+          "erro_eur_total_sem_pico": 2867212.999042069,
+          "n_sem_preco": 2990
+        },
+        "verao": {
+          "n": 292896,
+          "mae_kwh": 51.58962115238415,
+          "erro_eur_medio": 13.42189709512182,
+          "erro_eur_total": 3931219.9715728005,
+          "erro_eur_total_sem_pico": 3886719.947896993,
+          "n_sem_preco": 0
+        }
+      },
+      "por_estacao_e_is_consumption": {
+        "inverno|0": {
+          "n": 144360,
+          "mae_kwh": 6.685741376410433,
+          "erro_eur_medio": 0.9534247048875565,
+          "erro_eur_total": 137636.39039756765,
+          "erro_eur_total_sem_pico": 137636.39039756765,
+          "n_sem_preco": 0
+        },
+        "inverno|1": {
+          "n": 144360,
+          "mae_kwh": 59.50734057491374,
+          "erro_eur_medio": 9.969782887334844,
+          "erro_eur_total": 1439237.857615658,
+          "erro_eur_total_sem_pico": 1439237.857615658,
+          "n_sem_preco": 0
+        },
+        "outono|0": {
+          "n": 148444,
+          "mae_kwh": 21.58981291568783,
+          "erro_eur_medio": 4.985754051369137,
+          "erro_eur_total": 740105.2744014403,
+          "erro_eur_total_sem_pico": 740105.2744014403,
+          "n_sem_preco": 0
+        },
+        "outono|1": {
+          "n": 148444,
+          "mae_kwh": 54.96626209500564,
+          "erro_eur_medio": 12.228811090530044,
+          "erro_eur_total": 1815293.6335226418,
+          "erro_eur_total_sem_pico": 1815293.6335226418,
+          "n_sem_preco": 0
+        },
+        "primavera|0": {
+          "n": 244518,
+          "mae_kwh": 60.95320132834386,
+          "erro_eur_medio": 5.203467054515657,
+          "erro_eur_total": 1264562.1739895584,
+          "erro_eur_total_sem_pico": 1264562.1739895584,
+          "n_sem_preco": 1495
+        },
+        "primavera|1": {
+          "n": 244518,
+          "mae_kwh": 66.18307335524611,
+          "erro_eur_medio": 6.594646700322645,
+          "erro_eur_total": 1602650.8250525102,
+          "erro_eur_total_sem_pico": 1602650.8250525102,
+          "n_sem_preco": 1495
+        },
+        "verao|0": {
+          "n": 146448,
+          "mae_kwh": 46.88774296285905,
+          "erro_eur_medio": 12.070724781716633,
+          "erro_eur_total": 1767733.5028328374,
+          "erro_eur_total_sem_pico": 1749904.1591938627,
+          "n_sem_preco": 0
+        },
+        "verao|1": {
+          "n": 146448,
+          "mae_kwh": 56.29149934190925,
+          "erro_eur_medio": 14.773069408527004,
+          "erro_eur_total": 2163486.4687399627,
+          "erro_eur_total_sem_pico": 2136815.7887031296,
+          "n_sem_preco": 0
+        }
+      },
+      "por_janela": {
+        "J1": {
+          "n": 197472,
+          "mae_kwh": 59.637268511815726,
+          "erro_eur_medio": 7.855210068324267,
+          "erro_eur_total": 1551184.0426121296,
+          "erro_eur_total_sem_pico": 1551184.0426121296,
+          "n_sem_preco": 0
+        },
+        "J2": {
+          "n": 194688,
+          "mae_kwh": 54.88218634237999,
+          "erro_eur_medio": 11.028273041430046,
+          "erro_eur_total": 2147072.421889933,
+          "erro_eur_total_sem_pico": 2147072.421889933,
+          "n_sem_preco": 0
+        },
+        "J3": {
+          "n": 194688,
+          "mae_kwh": 43.99405396057745,
+          "erro_eur_medio": 14.598855170524065,
+          "erro_eur_total": 2842221.915438989,
+          "erro_eur_total_sem_pico": 2797721.891763182,
+          "n_sem_preco": 0
+        },
+        "J4": {
+          "n": 200408,
+          "mae_kwh": 36.04978944869422,
+          "erro_eur_medio": 7.471381093409244,
+          "erro_eur_total": 1497324.5421679597,
+          "erro_eur_total_sem_pico": 1497324.5421679597,
+          "n_sem_preco": 0
+        },
+        "J5": {
+          "n": 198912,
+          "mae_kwh": 33.091012767019244,
+          "erro_eur_medio": 6.109517909194633,
+          "erro_eur_total": 1215256.4263537228,
+          "erro_eur_total_sem_pico": 1215256.4263537228,
+          "n_sem_preco": 0
+        },
+        "J6": {
+          "n": 188028,
+          "mae_kwh": 46.70144924153835,
+          "erro_eur_medio": 4.754122612527428,
+          "erro_eur_total": 893908.1665883071,
+          "erro_eur_total_sem_pico": 893908.1665883071,
+          "n_sem_preco": 0
+        },
+        "J7": {
+          "n": 193344,
+          "mae_kwh": 69.83754658281939,
+          "erro_eur_medio": 4.117268938404947,
+          "erro_eur_total": 783738.6115011352,
+          "erro_eur_total_sem_pico": 783738.6115011352,
+          "n_sem_preco": 2990
+        }
+      }
+    },
+    "com_correcao_fuso_semente_43": {
+      "geral": {
+        "n": 1367540,
+        "mae_kwh": 48.457309937418,
+        "erro_eur_medio": 7.886457032631969,
+        "erro_eur_total": 10761464.943877954,
+        "erro_eur_total_sem_pico": 10716842.229991,
+        "n_sem_preco": 2990
+      },
+      "por_is_consumption": {
+        "0": {
+          "n": 683770,
+          "mae_kwh": 37.73818452683103,
+          "erro_eur_medio": 5.70247456055159,
+          "erro_eur_total": 3890655.830800336,
+          "erro_eur_total_sem_pico": 3872403.5981915756,
+          "n_sem_preco": 1495
+        },
+        "1": {
+          "n": 683770,
+          "mae_kwh": 59.176435348004986,
+          "erro_eur_medio": 10.070439504712347,
+          "erro_eur_total": 6870809.113077616,
+          "erro_eur_total_sem_pico": 6844438.631799425,
+          "n_sem_preco": 1495
+        }
+      },
+      "por_estacao": {
+        "inverno": {
+          "n": 288720,
+          "mae_kwh": 33.36687568317638,
+          "erro_eur_medio": 5.447596299724188,
+          "erro_eur_total": 1572830.0036563675,
+          "erro_eur_total_sem_pico": 1572830.0036563675,
+          "n_sem_preco": 0
+        },
+        "outono": {
+          "n": 296888,
+          "mae_kwh": 37.49278564715157,
+          "erro_eur_medio": 8.412747589048603,
+          "erro_eur_total": 2497643.806217462,
+          "erro_eur_total_sem_pico": 2497643.806217462,
+          "n_sem_preco": 0
+        },
+        "primavera": {
+          "n": 489036,
+          "mae_kwh": 62.210146937056216,
+          "erro_eur_medio": 5.72350713676907,
+          "erro_eur_total": 2781887.7497980595,
+          "erro_eur_total_sem_pico": 2781887.7497980595,
+          "n_sem_preco": 2990
+        },
+        "verao": {
+          "n": 292896,
+          "mae_kwh": 51.484027510953325,
+          "erro_eur_medio": 13.346387059591336,
+          "erro_eur_total": 3909103.384206064,
+          "erro_eur_total_sem_pico": 3864480.670319112,
+          "n_sem_preco": 0
+        }
+      },
+      "por_estacao_e_is_consumption": {
+        "inverno|0": {
+          "n": 144360,
+          "mae_kwh": 6.644167878312776,
+          "erro_eur_medio": 0.9441151393533859,
+          "erro_eur_total": 136292.4615170548,
+          "erro_eur_total_sem_pico": 136292.4615170548,
+          "n_sem_preco": 0
+        },
+        "inverno|1": {
+          "n": 144360,
+          "mae_kwh": 60.08958348803997,
+          "erro_eur_medio": 9.95107746009499,
+          "erro_eur_total": 1436537.5421393127,
+          "erro_eur_total_sem_pico": 1436537.5421393127,
+          "n_sem_preco": 0
+        },
+        "outono|0": {
+          "n": 148444,
+          "mae_kwh": 21.73456291522298,
+          "erro_eur_medio": 4.9840340727302905,
+          "erro_eur_total": 739849.9538923752,
+          "erro_eur_total_sem_pico": 739849.9538923752,
+          "n_sem_preco": 0
+        },
+        "outono|1": {
+          "n": 148444,
+          "mae_kwh": 53.251008379080154,
+          "erro_eur_medio": 11.841461105366914,
+          "erro_eur_total": 1757793.8523250862,
+          "erro_eur_total_sem_pico": 1757793.8523250862,
+          "n_sem_preco": 0
+        },
+        "primavera|0": {
+          "n": 244518,
+          "mae_kwh": 60.09315279100074,
+          "erro_eur_medio": 5.100845808997075,
+          "erro_eur_total": 1239622.8510398963,
+          "erro_eur_total_sem_pico": 1239622.8510398963,
+          "n_sem_preco": 1495
+        },
+        "primavera|1": {
+          "n": 244518,
+          "mae_kwh": 64.32714108311168,
+          "erro_eur_medio": 6.346168464541066,
+          "erro_eur_total": 1542264.8987581634,
+          "erro_eur_total_sem_pico": 1542264.8987581634,
+          "n_sem_preco": 1495
+        },
+        "verao|0": {
+          "n": 146448,
+          "mae_kwh": 47.285475851228696,
+          "erro_eur_medio": 12.119595790662963,
+          "erro_eur_total": 1774890.5643510097,
+          "erro_eur_total_sem_pico": 1756638.3317422494,
+          "n_sem_preco": 0
+        },
+        "verao|1": {
+          "n": 146448,
+          "mae_kwh": 55.68257917067793,
+          "erro_eur_medio": 14.573178328519706,
+          "erro_eur_total": 2134212.819855054,
+          "erro_eur_total_sem_pico": 2107842.3385768626,
+          "n_sem_preco": 0
+        }
+      },
+      "por_janela": {
+        "J1": {
+          "n": 197472,
+          "mae_kwh": 55.96088058412311,
+          "erro_eur_medio": 7.347297227851128,
+          "erro_eur_total": 1450885.478178218,
+          "erro_eur_total_sem_pico": 1450885.478178218,
+          "n_sem_preco": 0
+        },
+        "J2": {
+          "n": 194688,
+          "mae_kwh": 55.07254568374865,
+          "erro_eur_medio": 11.060857247558102,
+          "erro_eur_total": 2153416.175812592,
+          "erro_eur_total_sem_pico": 2153416.175812592,
+          "n_sem_preco": 0
+        },
+        "J3": {
+          "n": 194688,
+          "mae_kwh": 43.251395213382665,
+          "erro_eur_medio": 14.330675695006251,
+          "erro_eur_total": 2790010.589709377,
+          "erro_eur_total_sem_pico": 2745387.8758224254,
+          "n_sem_preco": 0
+        },
+        "J4": {
+          "n": 200408,
+          "mae_kwh": 35.26871413156668,
+          "erro_eur_medio": 7.301706642956151,
+          "erro_eur_total": 1463320.4249015562,
+          "erro_eur_total_sem_pico": 1463320.4249015562,
+          "n_sem_preco": 0
+        },
+        "J5": {
+          "n": 198912,
+          "mae_kwh": 33.48886543468583,
+          "erro_eur_medio": 6.087328918281055,
+          "erro_eur_total": 1210842.7697931211,
+          "erro_eur_total_sem_pico": 1210842.7697931211,
+          "n_sem_preco": 0
+        },
+        "J6": {
+          "n": 188028,
+          "mae_kwh": 47.029480954379316,
+          "erro_eur_medio": 4.810041984483209,
+          "erro_eur_total": 904422.5742584087,
+          "erro_eur_total_sem_pico": 904422.5742584087,
+          "n_sem_preco": 0
+        },
+        "J7": {
+          "n": 193344,
+          "mae_kwh": 69.83295218788628,
+          "erro_eur_medio": 4.142633888569084,
+          "erro_eur_total": 788566.9312246795,
+          "erro_eur_total_sem_pico": 788566.9312246793,
+          "n_sem_preco": 2990
+        }
+      }
+    },
+    "graus_dia_base_10": {
+      "geral": {
+        "n": 1367540,
+        "mae_kwh": 49.601651020256824,
+        "erro_eur_medio": 8.081453537425215,
+        "erro_eur_total": 11027547.424493577,
+        "erro_eur_total_sem_pico": 10982692.294408266,
+        "n_sem_preco": 2990
+      },
+      "por_is_consumption": {
+        "0": {
+          "n": 683770,
+          "mae_kwh": 38.20617343642018,
+          "erro_eur_medio": 5.765927265376407,
+          "erro_eur_total": 3933948.0249846876,
+          "erro_eur_total_sem_pico": 3915069.535390036,
+          "n_sem_preco": 1495
+        },
+        "1": {
+          "n": 683770,
+          "mae_kwh": 60.99712860409347,
+          "erro_eur_medio": 10.396979809474024,
+          "erro_eur_total": 7093599.39950889,
+          "erro_eur_total_sem_pico": 7067622.759018229,
+          "n_sem_preco": 1495
+        }
+      },
+      "por_estacao": {
+        "inverno": {
+          "n": 288720,
+          "mae_kwh": 33.31308531769051,
+          "erro_eur_medio": 5.519486620186569,
+          "erro_eur_total": 1593586.1769802663,
+          "erro_eur_total_sem_pico": 1593586.1769802663,
+          "n_sem_preco": 0
+        },
+        "outono": {
+          "n": 296888,
+          "mae_kwh": 38.258301120626605,
+          "erro_eur_medio": 8.592369425066876,
+          "erro_eur_total": 2550971.3738692547,
+          "erro_eur_total_sem_pico": 2550971.3738692547,
+          "n_sem_preco": 0
+        },
+        "primavera": {
+          "n": 489036,
+          "mae_kwh": 64.63387650740756,
+          "erro_eur_medio": 6.021797198436808,
+          "erro_eur_total": 2926870.4411114166,
+          "erro_eur_total_sem_pico": 2926870.4411114166,
+          "n_sem_preco": 2990
+        },
+        "verao": {
+          "n": 292896,
+          "mae_kwh": 52.05726574805139,
+          "erro_eur_medio": 13.506908365196653,
+          "erro_eur_total": 3956119.432532639,
+          "erro_eur_total_sem_pico": 3911264.302447327,
+          "n_sem_preco": 0
+        }
+      },
+      "por_estacao_e_is_consumption": {
+        "inverno|0": {
+          "n": 144360,
+          "mae_kwh": 6.746633060127913,
+          "erro_eur_medio": 0.9575169658390074,
+          "erro_eur_total": 138227.1491885191,
+          "erro_eur_total_sem_pico": 138227.1491885191,
+          "n_sem_preco": 0
+        },
+        "inverno|1": {
+          "n": 144360,
+          "mae_kwh": 59.8795375752531,
+          "erro_eur_medio": 10.081456274534132,
+          "erro_eur_total": 1455359.0277917474,
+          "erro_eur_total_sem_pico": 1455359.0277917474,
+          "n_sem_preco": 0
+        },
+        "outono|0": {
+          "n": 148444,
+          "mae_kwh": 21.802961592237452,
+          "erro_eur_medio": 5.0125146440409925,
+          "erro_eur_total": 744077.7238200211,
+          "erro_eur_total_sem_pico": 744077.7238200211,
+          "n_sem_preco": 0
+        },
+        "outono|1": {
+          "n": 148444,
+          "mae_kwh": 54.71364064901575,
+          "erro_eur_medio": 12.172224206092757,
+          "erro_eur_total": 1806893.6500492333,
+          "erro_eur_total_sem_pico": 1806893.6500492333,
+          "n_sem_preco": 0
+        },
+        "primavera|0": {
+          "n": 244518,
+          "mae_kwh": 61.1185376007238,
+          "erro_eur_medio": 5.209761431403389,
+          "erro_eur_total": 1266091.8523439458,
+          "erro_eur_total_sem_pico": 1266091.8523439458,
+          "n_sem_preco": 1495
+        },
+        "primavera|1": {
+          "n": 244518,
+          "mae_kwh": 68.14921541409133,
+          "erro_eur_medio": 6.833832965470226,
+          "erro_eur_total": 1660778.5887674706,
+          "erro_eur_total_sem_pico": 1660778.5887674703,
+          "n_sem_preco": 1495
+        },
+        "verao|0": {
+          "n": 146448,
+          "mae_kwh": 47.58815316295942,
+          "erro_eur_medio": 12.192391153393702,
+          "erro_eur_total": 1785551.299632201,
+          "erro_eur_total_sem_pico": 1766672.81003755,
+          "n_sem_preco": 0
+        },
+        "verao|1": {
+          "n": 146448,
+          "mae_kwh": 56.526378333143356,
+          "erro_eur_medio": 14.821425576999605,
+          "erro_eur_total": 2170568.1329004383,
+          "erro_eur_total_sem_pico": 2144591.492409777,
+          "n_sem_preco": 0
+        }
+      },
+      "por_janela": {
+        "J1": {
+          "n": 197472,
+          "mae_kwh": 62.39651840792886,
+          "erro_eur_medio": 8.154234543020934,
+          "erro_eur_total": 1610233.0036794299,
+          "erro_eur_total_sem_pico": 1610233.0036794299,
+          "n_sem_preco": 0
+        },
+        "J2": {
+          "n": 194688,
+          "mae_kwh": 55.582692782486845,
+          "erro_eur_medio": 11.177528953726787,
+          "erro_eur_total": 2176130.7569431607,
+          "erro_eur_total_sem_pico": 2176130.7569431607,
+          "n_sem_preco": 0
+        },
+        "J3": {
+          "n": 194688,
+          "mae_kwh": 43.94590709194076,
+          "erro_eur_medio": 14.550329902105364,
+          "erro_eur_total": 2832774.627981089,
+          "erro_eur_total_sem_pico": 2787919.4978957768,
+          "n_sem_preco": 0
+        },
+        "J4": {
+          "n": 200408,
+          "mae_kwh": 36.07027343863163,
+          "erro_eur_medio": 7.475676726865416,
+          "erro_eur_total": 1498185.4214776442,
+          "erro_eur_total_sem_pico": 1498185.4214776442,
+          "n_sem_preco": 0
+        },
+        "J5": {
+          "n": 198912,
+          "mae_kwh": 33.189253831064946,
+          "erro_eur_medio": 6.1707613884862385,
+          "erro_eur_total": 1227438.4893065747,
+          "erro_eur_total_sem_pico": 1227438.4893065747,
+          "n_sem_preco": 0
+        },
+        "J6": {
+          "n": 188028,
+          "mae_kwh": 46.96080777080871,
+          "erro_eur_medio": 4.786243991906217,
+          "erro_eur_total": 899947.8853101422,
+          "erro_eur_total_sem_pico": 899947.8853101422,
+          "n_sem_preco": 0
+        },
+        "J7": {
+          "n": 193344,
+          "mae_kwh": 69.68508730539985,
+          "erro_eur_medio": 4.112533699294661,
+          "erro_eur_total": 782837.239795536,
+          "erro_eur_total_sem_pico": 782837.239795536,
+          "n_sem_preco": 2990
+        }
+      }
+    }
+  },
+  "h01_com_contra_sem_correcao": {
+    "n_dias": 426,
+    "diferenca_media_mae_kwh": 0.10570617360303894,
+    "ic95": [
+      -0.034455706095990864,
+      0.24778241382991487
+    ],
+    "dias_em_que_a_ganha": 189
+  },
+  "ruido_da_semente": {
+    "n_dias": 426,
+    "diferenca_media_mae_kwh": 0.7197725587610386,
+    "ic95": [
+      0.5153052831614392,
+      0.9369799002689395
+    ],
+    "dias_em_que_a_ganha": 154
+  },
+  "graus_dia_base_15_contra_10": {
+    "n_dias": 426,
+    "diferenca_media_mae_kwh": -0.4146523812555936,
+    "ic95": [
+      -0.6266083801355149,
+      -0.21652665462103568
+    ],
+    "dias_em_que_a_ganha": 215
+  },
+  "h01_so_inverno": {
+    "n_dias": 90,
+    "diferenca_media_mae_kwh": 0.27661778914114094,
+    "ic95": [
+      0.09320569885797877,
+      0.45485314529804777
+    ],
+    "dias_em_que_a_ganha": 30
+  }
+}

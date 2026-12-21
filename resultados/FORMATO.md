@@ -18,8 +18,8 @@ Linhas ordenadas por essa chave. A definição executável é `src/validacao/for
 | `product_type` | int | |
 | `is_consumption` | int (0/1) | 1 = consumo, 0 = produção |
 | `previsto_kwh` | float | previsão da linha de base (kWh, H14) |
-| `real_kwh` | float | alvo observado (kWh) |
-| `erro_kwh` | float | `previsto_kwh − real_kwh` (com sinal) |
+| `real_kwh` | float, nulo só em previsão de dia sem alvo | alvo observado (kWh) |
+| `erro_kwh` | float, nulo junto com `real_kwh` | `previsto_kwh − real_kwh` (com sinal) |
 | `preco_eur_mwh` | float, pode ser nulo | preço do mercado do dia no horário de D, **só para avaliação** |
 | `erro_eur` | float, pode ser nulo | `|erro_kwh| × preco_eur_mwh ÷ 1000`; nulo quando não há preço |
 
@@ -47,3 +47,10 @@ Observações:
   (J1–J4, abr–nov/2022) e avaliado fora da escolha nas 3 últimas (J5–J7, dez/2022–mai/2023):
   `mae_kwh_escolha` e `mae_kwh_avaliacao` no JSON. Com mais candidatos, o PR-04 deve manter essa separação.
 - `baseline_metricas.json` tem agregados (sem dados brutos) e é versionado.
+
+
+## `previsoes_modelo.parquet` (PR-04)
+
+Mesmo formato, mesmas colunas e mesma chave. Traz as previsões do LightGBM (`docs/modelo.md`) para todas as linhas do alvo dentro das 7 janelas (1.367.540 linhas, 5.200 a mais que a linha de base). Gere com `PYTHONPATH=src python -m modelo.avaliar`; o arquivo fica fora do Git. `modelo_metricas.json`, `modelo_escolha.json` e `modelo_importancia.json` são agregados e versionados.
+
+`validar_formato` aceita `real_kwh` e `erro_kwh` nulos, e só juntos, para o dia que `modelo.prever(D)` devolve em produção, antes de existir o alvo de D (`erro_eur` fica nulo também). `previsto_kwh` nunca é nulo. Os arquivos de avaliação (`previsoes_baseline.parquet`, `previsoes_modelo.parquet`) não têm nulo nesses campos.

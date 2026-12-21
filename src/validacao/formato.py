@@ -51,14 +51,18 @@ def validar_formato(s: pd.DataFrame) -> None:
         raise ValueError("`hora` fora de 0–23")
     if not s["is_consumption"].isin([0, 1]).all() or not s["is_business"].isin([0, 1]).all():
         raise ValueError("`is_consumption` e `is_business` devem ser 0/1")
-    if s[["previsto_kwh", "real_kwh", "erro_kwh"]].isna().any().any():
-        raise ValueError("previsto, real e erro em kWh não aceitam nulo")
-    if not ((s["previsto_kwh"] - s["real_kwh"]) - s["erro_kwh"]).abs().le(1e-9).all():
+    if s["previsto_kwh"].isna().any():
+        raise ValueError("previsto_kwh não aceita nulo")
+    # dia sem alvo (previsão em produção): `real_kwh` e `erro_kwh` ficam nulos, e só juntos
+    if (s["real_kwh"].isna() != s["erro_kwh"].isna()).any():
+        raise ValueError("real_kwh e erro_kwh só podem ser nulos juntos (dia sem alvo)")
+    com_alvo = s["real_kwh"].notna()
+    if not ((s.loc[com_alvo, "previsto_kwh"] - s.loc[com_alvo, "real_kwh"]) - s.loc[com_alvo, "erro_kwh"]).abs().le(1e-9).all():
         raise ValueError("erro_kwh deve ser previsto_kwh − real_kwh")
-    ok = s["preco_eur_mwh"].notna()
+    ok = s["preco_eur_mwh"].notna() & com_alvo
     esperado = s["erro_kwh"].abs() * s["preco_eur_mwh"] / 1000
     if not (s.loc[ok, "erro_eur"] - esperado[ok]).abs().le(1e-9).all() or s.loc[~ok, "erro_eur"].notna().any():
-        raise ValueError("erro_eur deve ser |erro_kwh| × preco_eur_mwh ÷ 1000 (nulo sem preço)")
+        raise ValueError("erro_eur deve ser |erro_kwh| × preco_eur_mwh ÷ 1000 (nulo sem preço ou sem alvo)")
     if s.duplicated(CHAVE_SAIDA).any():
         raise ValueError("chave (data, hora, segmento, is_consumption) duplicada")
     # compara sem o índice: um subconjunto ordenado (filtrado pelo PR-04 ou pelo painel) continua válido
