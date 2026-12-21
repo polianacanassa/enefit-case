@@ -5,6 +5,14 @@ Complexidade: alta
 Detalhe da criticidade: alta: o modelo define a previsão de consumo e produção que o painel e a comparação de custo usam, e
 o contrato `treinar(dados_dir, ate)` / `prever(D)` é usado pelo PR-06. A conclusão da H01 no inverno ficou contrariada pelos
 números e foi reescrita como decisão mantida por prazo.
+Atualização pós-rebase (HEAD 0f5d858, base origin/main 95e19ed): a linha da revisão 1 foi acrescentada (A-1 sanado) e a
+branch foi rebaseada em origin/main (A-3 sanado). `scripts/auditar_pr.py PR-04 --base origin/main` agora reprova em 2 de 7
+checagens: (1) ordem das etapas, porque o rebase deu o mesmo carimbo de tempo aos commits de código e de verificação
+("mesmo commit ou ordem invertida"), e o commit 0f5d858 (requirements, só resolução de conflito) vem depois do QA;
+(2) testes, 4 falhas em `tests/funcionais/test_pr05_funcional.py` por `matplotlib` ausente neste ambiente (não é do PR-04).
+`pytest -q --ignore=tests/funcionais`: passou (sem os funcionais lentos). Código do PR-04 inalterado pelo rebase
+(`git diff 1338e4b HEAD` em src/modelo, src/validacao, tests/modelo, docs/modelo.md, resultados: vazio).
+Veredito: segue REPROVADO PELO PROCESSO até decisão humana sobre a ordem (carimbos) e sobre o ambiente.
 Motivo da reprovação: o script `scripts/auditar_pr.py` aprovou nas duas bases (7 checagens OK), mas a regra do
 `processo.md` ("agente que rodou sem linha em uso_ia_execucoes.csv") reprova a revisão 1 do programador sem linha (achado A-1).
 Escopo: 28 arquivos / +3506 −12 (`git diff --shortstat origin/main...HEAD`; HEAD 1338e4b; base origin/main 95e19ed)
@@ -16,7 +24,7 @@ Revisões: 1 (volta ao programador depois da verificação inicial, com ressalva
 | Tarefa (programador, tarefa.md) | sem veredito (etapa de entrada) | tarefa salva em 74864ee; mudança de contrato registrada em tarefa.md (ec3a389). |
 | Verificação (verificacao.md) | APROVADO COM RESSALVAS | Rodada inicial (30d029e) e verificação da revisão 1 (cafaec8), somadas: 1 alta, 4 médias e 12 baixas (ver seção de achados). |
 | QA (qa.md) | APROVADO COM RESSALVAS | QA do delta da revisão 1 (1338e4b): 19 testes funcionais; R1-2 confirmado; Q1 e Q2 baixas. Sem QA da implementação inicial (achado A-5). |
-| Auditoria (esta) | REPROVADO PELO PROCESSO | Script OK nas duas bases; reprovado pela linha de uso de IA ausente da revisão 1 do programador (A-1). |
+| Auditoria (esta) | REPROVADO PELO PROCESSO | Após o rebase: linha da revisão 1 acrescentada; script reprova ordem (carimbos iguais pelo rebase) e testes (matplotlib ausente no ambiente). |
 
 ## Achados que pedem atenção humana
 
