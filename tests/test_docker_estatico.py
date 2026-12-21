@@ -51,3 +51,10 @@ def test_requirements_tem_o_que_o_painel_usa():
     r = ler("requirements.txt")
     for pacote in ("streamlit", "pandas", "pyarrow"):
         assert pacote in r
+
+
+def test_regressao_3_painel_nunca_tenta_baixar_a_imagem_do_docker_hub():
+    c = ler("docker-compose.yml")
+    bloco = c[c.index("  painel:"):c.index("volumes:\n  dados:")]
+    assert re.search(r"(?m)^    pull_policy:\s*never\b", bloco)
+    assert "build:" not in bloco  # a imagem vem do serviço job

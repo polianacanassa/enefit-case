@@ -17,6 +17,7 @@ services:
 
   painel:
     image: enefit-case
+    pull_policy: never  # a imagem é construída pelo serviço job; não existe no Docker Hub
     depends_on:
       - job
     ports:

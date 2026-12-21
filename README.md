@@ -25,7 +25,7 @@ docker compose up --build
 - O serviço `job` baixa os dados do Kaggle (só se ainda não estiverem no volume `dados`), roda a linha de base
   de `src/validacao/` e grava `resultados/previsoes_baseline.parquet` (cerca de 1 min depois do download, que tem
   cerca de 244 MB). Quando `src/modelo/` existir, o job também treina e prevê, e grava `previsoes_modelo.parquet`
-  (contrato em `scripts/job.py`). Quando `src/dados/` existir, o job o detecta e registra no log.
+  (contrato em `scripts/job.py`). Antes da linha de base, o job roda o tratamento (`python -m dados.pipeline`, de `data/extraido` para `data/processado`).
 - O serviço `painel` sobe junto, em <http://localhost:8501>. Até o job terminar, ele mostra um aviso; depois, basta
   recarregar a página. Filtros por condado, segmento, consumo/produção e período; previsto contra real; MAE e
   erro em euros (com e sem a hora de 4.000 €/MWh, decisão 14 de `hipoteses/decisoes.md`); comparação entre
@@ -34,7 +34,7 @@ docker compose up --build
   Ele não vai para a imagem, e o `.dockerignore` deixa de fora `.env`, `data/` e `resultados/`.
 - Os containers rodam sem root (usuário `app`). Os dados e os resultados ficam em volumes nomeados (`dados` e
   `resultados`), então nada é criado como root na sua pasta. `docker compose down -v` apaga os volumes.
-- Para refazer só o job: `docker compose run --rm job`. Para escolher o dia do modelo: `DIA_D=2023-05-31 docker compose run --rm job`.
+- Para refazer só o job: `docker compose run --rm job`. Para o modelo (quando `src/modelo/` existir): `DIA_D=2023-05-31 docker compose run --rm job`. Sem `DIA_D` o modelo não roda; o job treina só com alvo até D-2.
 - O painel só é publicado em `127.0.0.1`. Para expor na rede, troque a porta no `docker-compose.yml`.
 
 Sem Docker: `pip install -r requirements.txt`, depois `PYTHONPATH=src python scripts/job.py` e
