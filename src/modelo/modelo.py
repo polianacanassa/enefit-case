@@ -110,8 +110,16 @@ def _horas_do_dia(dia: pd.Timestamp) -> list[int]:
 
 
 def grade_do_dia(bases_disponiveis: dict[str, pd.DataFrame], dia: pd.Timestamp) -> pd.DataFrame:
-    """Linhas a prever em D: segmentos do `cliente` (foto até D-2) × consumo e produção × horas de D."""
-    seg = bases_disponiveis["cliente"][SEGMENTO].drop_duplicates().reset_index(drop=True)
+    """Linhas a prever em D: segmentos da foto do `cliente` de D-2 × consumo e produção × horas de D.
+
+    Só entram os segmentos da foto de exatamente D-2, não a união de todas as fotos anteriores. Segmentos novos,
+    que aparecem no alvo de D sem estar na foto, não têm como ser previstos e ficam de fora.
+    """
+    D2 = pd.Timestamp(dia).normalize() - pd.Timedelta(days=ATRASO_ALVO_DIAS)
+    c = bases_disponiveis["cliente"]
+    seg = c.loc[c["date"] == D2, SEGMENTO].drop_duplicates().reset_index(drop=True)
+    if seg.empty:
+        raise ValueError(f"sem foto do cliente em {D2.date()}: não há segmentos para prever {pd.Timestamp(dia).date()}")
     tipo = pd.DataFrame({"is_consumption": [0, 1]})
     horas = pd.DataFrame({"datetime": [pd.Timestamp(dia) + pd.Timedelta(hours=h) for h in _horas_do_dia(dia)]})
     g = seg.merge(tipo, how="cross").merge(horas, how="cross")
@@ -122,8 +130,8 @@ def prever(dia: str | pd.Timestamp, modelo: Modelo | None = None,
            bases: dict[str, pd.DataFrame] | None = None) -> pd.DataFrame:
     """Previsão do dia `dia` no formato de `resultados/previsoes_baseline.parquet` (`validacao.formato`).
 
-    Usa só o que existia às 11h de D-1. `real_kwh` vem do alvo quando ele existe nas `bases` (avaliação) e fica
-    nulo caso contrário; o preço (`bases["precos"]`) entra só no erro em euros, nunca como atributo.
+    Usa só o que existia às 11h de D-1. `real_kwh` vem do alvo quando ele existe nas `bases` (avaliação). Sem o
+    alvo de D (produção), `real_kwh`, `erro_kwh` e `erro_eur` ficam nulos, e `validar_formato` aceita isso; o preço (`bases["precos"]`) entra só no erro em euros, nunca como atributo.
     """
     modelo = modelo or _ULTIMO
     if modelo is None:

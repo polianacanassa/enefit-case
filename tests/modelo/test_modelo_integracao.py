@@ -42,15 +42,33 @@ def test_atributos_reais_nao_mudam_quando_o_futuro_muda(reais, dia):
 
 
 @precisa_dados
-def test_a_grade_do_dia_cobre_todas_as_linhas_do_alvo(reais):
-    """Se o modelo prevê todos os segmentos da foto de D-2, nenhuma linha real do alvo de D fica sem previsão."""
+def test_a_grade_e_a_foto_de_d_menos_2_e_so_deixa_de_fora_segmentos_novos(reais):
+    """A grade usa só a foto de D-2: toda linha do alvo de D fica coberta, menos as de segmentos que não estão na foto."""
+    cli = reais["cliente"]
     for dia in ["2021-12-15", "2022-06-10", "2022-10-30", "2023-05-31"]:
         D = pd.Timestamp(dia)
         chave = atributos.CHAVE + ["datetime"]
         grade = grade_do_dia(disponivel_para(D, reais), D)
-        real = reais["alvo"][reais["alvo"]["datetime"].dt.normalize() == D][chave]
-        falta = real.merge(grade, on=chave, how="left", indicator=True)["_merge"].eq("left_only").sum()
-        assert falta == 0, f"{dia}: {falta} linhas do alvo sem previsão na grade"
+        foto = cli[cli["date"] == D - pd.Timedelta(days=2)][atributos.SEGMENTO].drop_duplicates()
+        assert set(map(tuple, grade[atributos.SEGMENTO].drop_duplicates().to_numpy())) == set(map(tuple, foto.to_numpy()))
+        real = reais["alvo"][reais["alvo"]["datetime"].dt.normalize() == D]
+        sem_par = real.merge(grade[chave], on=chave, how="left", indicator=True).query("_merge == 'left_only'")
+        assert sem_par.merge(foto, on=atributos.SEGMENTO, how="inner").empty, f"{dia}: segmento da foto sem previsão"
+
+
+@precisa_dados
+def test_prever_dia_real_sem_alvo_passa_no_formato(reais):
+    from modelo import modelo as mod
+    from validacao.formato import validar_formato
+
+    D = pd.Timestamp("2022-04-01")
+    m = mod.treinar_de_bases(reais, D - pd.Timedelta(days=2), parametros={"num_threads": 4}, n_arvores=5)
+    com = mod.prever(D, m, {**reais, "precos": leitura.carregar(PROCESSADO)["precos"]})
+    sem = mod.prever(D, m, {**reais, "alvo": reais["alvo"][reais["alvo"]["datetime"].dt.normalize() < D],
+                            "precos": leitura.carregar(PROCESSADO)["precos"]})
+    validar_formato(sem)
+    assert sem["real_kwh"].isna().all() and len(sem) == sem["previsto_kwh"].notna().sum()
+    assert len(sem) >= len(com)  # a grade da foto prevê também segmentos sem alvo no dia
 
 
 @precisa_dados

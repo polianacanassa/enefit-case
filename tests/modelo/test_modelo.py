@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from dados.disponibilidade import disponivel_para
 from modelo import avaliar, modelo as mod
 from validacao.formato import COLUNAS_SAIDA, validar_formato
 
@@ -171,3 +172,67 @@ def test_avaliacao_em_janelas_e_igual_a_treinar_e_prever_dia_a_dia(bases):
         junto = massa.merge(p, on=chave, suffixes=("_massa", "_dia"))
         assert len(junto) == len(massa[massa["datetime"].dt.normalize() == dia])
         np.testing.assert_allclose(junto["previsto_kwh_massa"], junto["previsto_kwh_dia"], rtol=1e-5)
+
+
+# --- achados 2 da verificação: grade da foto de D-2 e dia sem alvo ------------------------------------------------
+
+def test_grade_so_tem_os_segmentos_da_foto_de_d_menos_2(bases):
+    """Segmento visto em fotos antigas, mas ausente da foto de D-2, e segmento novo (só depois de D-2) ficam fora."""
+    b = {k: v.copy() for k, v in bases.items()}
+    d2 = D - pd.Timedelta(days=2)
+    c = b["cliente"]
+    c = c[~((c["county"] == 1) & (c["date"] == d2))]  # o segmento 1 some da foto de D-2 (mas está nas anteriores)
+    novo = c[(c["county"] == 0) & (c["date"] == d2)].assign(county=7)  # um segmento novo só na foto de D-2... e em D-1
+    b["cliente"] = pd.concat([c, novo.assign(date=d2 + pd.Timedelta(days=1))], ignore_index=True)
+    g = mod.grade_do_dia(disponivel_para(D, {k: v for k, v in b.items() if k != "precos"}), D)
+    assert set(g["county"]) == {0}  # só o segmento 0: o 1 saiu da foto de D-2 e o 7 só existe depois dela
+
+
+def test_grade_sem_foto_de_d_menos_2_falha_com_mensagem_clara(bases):
+    b = {**bases, "cliente": bases["cliente"][bases["cliente"]["date"] != D - pd.Timedelta(days=2)]}
+    with pytest.raises(ValueError, match="sem foto do cliente"):
+        mod.grade_do_dia(disponivel_para(D, {k: v for k, v in b.items() if k != "precos"}), D)
+
+
+def test_prever_dia_sem_alvo_devolve_nulos_em_real_e_erro_e_o_formato_aceita(bases, treinado):
+    """Produção: o alvo de D ainda não existe. real e erro ficam nulos (juntos), o resto vem preenchido."""
+    sem_alvo = {**bases, "alvo": bases["alvo"][bases["alvo"]["datetime"].dt.normalize() < D]}
+    p = mod.prever(D, treinado, sem_alvo)
+    validar_formato(p)
+    assert list(p.columns) == COLUNAS_SAIDA and len(p) == 2 * 2 * 24
+    assert p["real_kwh"].isna().all() and p["erro_kwh"].isna().all() and p["erro_eur"].isna().all()
+    assert p["previsto_kwh"].notna().all() and p["preco_eur_mwh"].notna().all()
+
+
+def test_prever_dia_com_alvo_nao_tem_nulo_em_real_nem_erro(bases, treinado):
+    p = mod.prever(D, treinado, bases)
+    validar_formato(p)
+    assert p[["previsto_kwh", "real_kwh", "erro_kwh", "erro_eur"]].notna().all().all()
+
+
+def test_prever_com_e_sem_alvo_dao_a_mesma_previsao(bases, treinado):
+    """O alvo de D só entra na coluna de comparação, nunca no que o modelo prevê."""
+    sem_alvo = {**bases, "alvo": bases["alvo"][bases["alvo"]["datetime"].dt.normalize() < D]}
+    pd.testing.assert_series_equal(mod.prever(D, treinado, bases)["previsto_kwh"],
+                                   mod.prever(D, treinado, sem_alvo)["previsto_kwh"])
+
+
+@pytest.mark.parametrize("coluna", ["real_kwh", "erro_kwh"])
+def test_formato_recusa_nulo_so_em_um_dos_dois_campos(bases, treinado, coluna):
+    p = mod.prever(D, treinado, bases)
+    p.loc[0, coluna] = np.nan
+    with pytest.raises(ValueError, match="só podem ser nulos juntos"):
+        validar_formato(p)
+
+
+def test_formato_continua_recusando_previsto_nulo_e_erro_errado(bases, treinado):
+    p = mod.prever(D, treinado, bases)
+    q = p.copy(); q.loc[0, "previsto_kwh"] = np.nan
+    with pytest.raises(ValueError, match="previsto_kwh não aceita nulo"):
+        validar_formato(q)
+    q = p.copy(); q.loc[0, "erro_kwh"] += 1
+    with pytest.raises(ValueError, match="erro_kwh deve ser"):
+        validar_formato(q)
+    q = p.copy(); q.loc[0, "erro_eur"] += 1
+    with pytest.raises(ValueError, match="erro_eur deve ser"):
+        validar_formato(q)
