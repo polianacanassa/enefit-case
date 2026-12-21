@@ -47,3 +47,8 @@ Observações:
   (J1–J4, abr–nov/2022) e avaliado fora da escolha nas 3 últimas (J5–J7, dez/2022–mai/2023):
   `mae_kwh_escolha` e `mae_kwh_avaliacao` no JSON. Com mais candidatos, o PR-04 deve manter essa separação.
 - `baseline_metricas.json` tem agregados (sem dados brutos) e é versionado.
+
+
+## `previsoes_modelo.parquet` (PR-04)
+
+Mesmo formato, mesmas colunas e mesma chave. Traz as previsões do LightGBM (`docs/modelo.md`) para todas as linhas do alvo dentro das 7 janelas (1.367.540 linhas, 5.200 a mais que a linha de base). Gere com `PYTHONPATH=src python -m modelo.avaliar`; o arquivo fica fora do Git. `modelo_metricas.json`, `modelo_escolha.json` e `modelo_importancia.json` são agregados e versionados.
