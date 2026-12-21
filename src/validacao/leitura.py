@@ -1,4 +1,8 @@
-"""Leitura mínima do `train.csv` (provisória: o PR-04 troca por `src/dados/`).
+"""Leitura do alvo e dos preços para a validação.
+
+O caminho principal é `ler_alvo_tratado` / `ler_precos_tratado`, que leem a saída de `src/dados/` (PR-02, `data/processado/`,
+decisões 2, 3 e 27). `ler_alvo` e `ler_precos` (CSV bruto) eram a leitura mínima do PR-03 e ficam só para os testes dela e para
+conferir que as duas leituras dão a mesma linha de base.
 
 Descarta as linhas com `target` nulo (528 nos dados atuais, todas às 03h dos 4 dias de troca de horário,
 decisão 3 de `hipoteses/decisoes.md`, H02; a contagem não é fixada no código). Qualquer nulo fora das 03h do último domingo de março ou de outubro
@@ -51,3 +55,17 @@ def ler_precos(caminho: str) -> pd.DataFrame:
     return p.rename(columns={"datetime_local": "datetime", "euros_per_mwh": "preco_eur_mwh"})[
         ["datetime", "preco_eur_mwh"]
     ]
+
+
+def ler_alvo_tratado(pasta: str = "data/processado") -> pd.DataFrame:
+    """Alvo tratado por `src/dados/` (528 nulos descartados, H02), nas colunas da validação, ordenado pela chave."""
+    df = pd.read_parquet(f"{pasta}/alvo.parquet", columns=COLUNAS)
+    if df["target"].isna().any():
+        raise ValueError("alvo tratado com nulo: rode `python -m dados.pipeline` de novo")
+    return df.sort_values(CHAVE + ["datetime"], ignore_index=True)
+
+
+def ler_precos_tratado(pasta: str = "data/processado") -> pd.DataFrame:
+    """Preços tratados por `src/dados/` (H27, +1 h), em €/MWh por hora local. Só para a avaliação."""
+    p = pd.read_parquet(f"{pasta}/precos.parquet", columns=["datetime_local", "euros_per_mwh"])
+    return p.rename(columns={"datetime_local": "datetime", "euros_per_mwh": "preco_eur_mwh"})

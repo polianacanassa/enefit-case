@@ -1,6 +1,8 @@
 """Roda a validação: baseline com lag de 168 h e de 48 h, escolhe a melhor e grava os resultados.
 
-Uso: PYTHONPATH=src python -m validacao.executar --dados data/extraido --saida resultados
+Uso: PYTHONPATH=src python -m validacao.executar --dados data/processado --saida resultados
+(`--dados` é a saída de `python -m dados.pipeline`; uma pasta com os CSV brutos (`train.csv`) ainda é aceita, com a
+leitura mínima do PR-03, e dá o mesmo resultado)
 """
 from __future__ import annotations
 
@@ -13,7 +15,7 @@ import pandas as pd
 from .baseline import prever_lag
 from .formato import gravar, para_formato_saida
 from .janelas import Janela, janelas_padrao, meses_cobertos
-from .leitura import CHAVE, ler_alvo, ler_precos
+from .leitura import CHAVE, ler_alvo, ler_alvo_tratado, ler_precos, ler_precos_tratado
 from .metricas import adicionar_erros, calcular_metricas
 
 LAGS_HORAS = (168, 48)
@@ -69,11 +71,16 @@ def rodar(alvo: pd.DataFrame, precos: pd.DataFrame, janelas: list[Janela]) -> di
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--dados", default="data/extraido")
+    ap.add_argument("--dados", default="data/processado")
     ap.add_argument("--saida", default="resultados")
     a = ap.parse_args(argv)
     janelas = janelas_padrao()
-    r = rodar(ler_alvo(os.path.join(a.dados, "train.csv")), ler_precos(os.path.join(a.dados, "electricity_prices.csv")), janelas)
+    if os.path.exists(os.path.join(a.dados, "alvo.parquet")):
+        alvo, precos = ler_alvo_tratado(a.dados), ler_precos_tratado(a.dados)
+    else:  # pasta de CSV brutos (leitura mínima do PR-03)
+        alvo = ler_alvo(os.path.join(a.dados, "train.csv"))
+        precos = ler_precos(os.path.join(a.dados, "electricity_prices.csv"))
+    r = rodar(alvo, precos, janelas)
     melhor = r["melhor_lag_horas"]
     gravar(para_formato_saida(r["previsoes"][melhor]), os.path.join(a.saida, "previsoes_baseline.parquet"))
     resumo = {
