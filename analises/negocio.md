@@ -19,7 +19,7 @@ python -I analises/gerar_analises.py data/extraido analises
 ![Produção sobre consumo e perfil de compra e venda](figuras/a_producao_e_risco.png)
 
 - Em maio de 2023 a carteira **vende energia ao meio-dia** (em média 43 MWh por hora entre 11h e 14h; em maio de 2022 eram 7 MWh) e **compra à noite** (em média 29 MWh por hora entre 20h e 5h). Em 97% dos dias de maio de 2023 houve venda em ao menos uma hora entre 11h e 14h, e em 100% dos dias houve compra em todas as horas entre 20h e 5h.
-- A produção varia muito com a estação: em dezembro de 2022 ela cobriu menos de 1% do consumo (0,4%). O risco da previsão muda de natureza ao longo do ano: no verão o erro da produção solar pesa mais; no inverno, o do consumo.
+- A produção varia muito com a estação: em dezembro de 2022 ela cobriu menos de 1% do consumo (0,4%). Como a produção quase some no inverno e cobre quase todo o consumo no fim da primavera, a previsão de produção importa muito mais numa estação do que na outra. Qual dos dois erros, produção ou consumo, pesa mais em cada estação **não foi medido** aqui (a H20 trata só da posição de compra e venda, e não do erro de previsão).
 - **Ressalva:** os dados terminam em maio, então não sabemos o que aconteceu em junho a agosto de 2023. A hipótese H20 pedia que a fração de horas de venda em maio de 2023 fosse ao menos o dobro da de maio de 2022; ela ficou em 1,3 vez (1,6 vez contando as 24 horas), porque a carteira já vendia em três quartos das horas de meio-dia em 2022. Por isso a H20 foi **inconclusiva**: o que vale é o retrato de maio de 2023, e não um "dobrou".
 
 **Fonte:** razão e perfil horário calculados em `analises/gerar_analises.py` (`razao_producao_consumo_mensal` e `perfil_horario_posicao_liquida`, `analises/calculos.py`); dias de venda e compra em [H20](../hipoteses/resultados/H20-posicao-liquida-sazonal.md). Os 42% e 91% conferem com a fase 0 (`docs/fase-0/fase-0.md`).
@@ -28,13 +28,13 @@ python -I analises/gerar_analises.py data/extraido analises
 
 ## b. Efeito do tempo
 
-**Número forte: no inverno, cada grau a menos de temperatura aumenta o consumo das casas em cerca de 4%.**
+**Número forte: no inverno, cada grau a menos de temperatura vem junto de um consumo cerca de 4% maior nas casas.**
 
 ![Consumo por faixa de temperatura e neve na produção](figuras/b_efeito_do_tempo.png)
 
-- **Temperatura e consumo (casas, inverno):** o consumo residencial diário sobe 4,1% do consumo médio de inverno a cada grau a menos (dias úteis, de novembro a março). A relação explica pouco mais da metade da variação (R² de 0,51, no limite do critério de 0,5) e a duração do dia anda junto com a temperatura, então o teste não separa os dois efeitos ([H18](../hipoteses/resultados/H18-aquecimento-eletrico-inverno.md)).
-- **O frio forte pesa mais por grau:** abaixo de −10 °C cada grau a menos aumenta o consumo em 7,0%, contra 4,7% entre 0 e 10 °C, uma diferença relativa de 51% ([H24](../hipoteses/resultados/H24-consumo-temperatura-nao-linear.md)). A faixa extrema tem só 23 dias distintos na amostra, então essa diferença é incerta.
-- **Neve e produção:** em dias de inverno com neve acumulada, 9,7% dos dias tiveram produção zero ao meio-dia, contra 1,6% sem neve. Com a mesma luz prevista, a chance é cerca de 4 vezes maior (razão 3,97) ([H04](../hipoteses/resultados/H04-neve-paineis.md)).
+- **Temperatura e consumo (casas, inverno):** o consumo residencial diário é maior em 4,1% do consumo médio de inverno a cada grau a menos (dias úteis, de novembro a março; é uma associação medida, e não uma prova de causa). A relação explica pouco mais da metade da variação (R² de 0,51, no limite do critério de 0,5) e a duração do dia anda junto com a temperatura, então o teste não separa os dois efeitos ([H18](../hipoteses/resultados/H18-aquecimento-eletrico-inverno.md)).
+- **O frio forte pesa mais por grau:** abaixo de −10 °C cada grau a menos vem junto de um consumo 7,0% maior, contra 4,7% entre 0 e 10 °C, uma diferença relativa de 51% ([H24](../hipoteses/resultados/H24-consumo-temperatura-nao-linear.md)). A faixa extrema tem só 23 dias distintos na amostra, então essa diferença é incerta.
+- **Neve e produção:** em dias de inverno com neve acumulada, 9,7% dos dias tiveram produção zero ao meio-dia, contra 1,6% sem neve. Com a mesma luz prevista, a chance de produção zero é cerca de 4 vezes maior (razão 3,97; é uma associação, e a neve acumulada pode andar junto com outras condições de inverno) ([H04](../hipoteses/resultados/H04-neve-paineis.md)).
 
 **Fonte:** [H18](../hipoteses/resultados/H18-aquecimento-eletrico-inverno.md), [H24](../hipoteses/resultados/H24-consumo-temperatura-nao-linear.md) e [H04](../hipoteses/resultados/H04-neve-paineis.md). O gráfico usa os números desses arquivos.
 
@@ -59,8 +59,8 @@ python -I analises/gerar_analises.py data/extraido analises
 
 ![Consumo por ponto de medição: casas e empresas](figuras/d_empresas_e_residencias.png)
 
-- **Casas:** em janeiro de 2022 cada ponto consumia 45,2 kWh por dia; em julho, 10,8 kWh (4,2 vezes menos). Em dezembro de 2022 o valor foi de 46,9 kWh. O consumo das casas é, em grande parte, aquecimento e iluminação de inverno (ver b).
-- **Empresas:** cada ponto consumia 612 kWh por dia em janeiro de 2022 e 520 kWh em janeiro de 2023 (−15,0%). As casas, no mesmo intervalo, variaram −4,0%. As empresas também têm sazonalidade (345 kWh por ponto no mês mais baixo do verão de 2022, contra 612 no inverno), mas menos marcada.
+- **Casas:** em janeiro de 2022 cada ponto consumia 45,2 kWh por dia; em julho, 10,8 kWh (4,2 vezes menos). Em dezembro de 2022 o valor foi de 46,9 kWh. A diferença entre inverno e verão tem mais de uma origem possível (frio, dias curtos e, nas horas de sol, o consumo de verão já vem descontado do que a casa produz e usa na hora, ver c), então a razão de 4,2 vezes não mede sozinha o efeito do frio (ver b).
+- **Empresas:** cada ponto consumia 612 kWh por dia em janeiro de 2022 e 520 kWh em janeiro de 2023 (−15,0%). As casas, no mesmo intervalo, variaram −4,0%. As empresas também têm sazonalidade (345 kWh por ponto em julho de 2022, contra 612 em janeiro), mas menos marcada.
 - **Não sabemos por que as empresas caíram.** A fase 0 levantou duas explicações (crise de energia ou entrada de clientes menores, que baixam a média por ponto), e nenhuma foi testada ainda (hipótese 13 da fase 0, "a definir"). Não afirme uma causa.
 
 **Fonte:** calculado em `analises/gerar_analises.py` (`consumo_por_ponto_mensal`, `analises/calculos.py`): soma do consumo do mês dividida pela soma dos pontos de medição do `client.csv` de D-2. O resultado de 4 a 5 vezes bate com a fase 0; o valor de 3,6 vezes da [H18](../hipoteses/resultados/H18-aquecimento-eletrico-inverno.md) é outra conta (normalizada por unidade, inverno de novembro a março contra junho a agosto).
@@ -73,9 +73,9 @@ python -I analises/gerar_analises.py data/extraido analises
 
 ![Capacidade instalada por tipo de cliente](figuras/e_capacidade_instalada.png)
 
-- **Casas:** de 25,1 para 60,5 MW (+141%); **empresas:** de 45,6 para 87,8 MW (+93%); **pontos de medição:** de 3.159 para 7.457 (+136%). A capacidade sobe em degraus, concentrados no início de cada mês, e a previsão precisa levar isso em conta (D-2 é a foto mais recente que existe quando a previsão é feita).
+- **Casas:** de 25,1 para 60,5 MW (+141%); **empresas:** de 45,6 para 87,8 MW (+93%); **pontos de medição:** de 3.159 para 7.457 (+136%). A figura mostra a capacidade subindo em degraus.
 - **Saídas:** há 767 quedas diárias de capacidade nos contratos, que somam 28.024 kW (28 MW), contra 104.435 kW de altas. Só 16,2% do volume das quedas tem uma alta equivalente no mesmo dia e condado. A maior parte das quedas, portanto, **não parece ser troca de um contrato por outro**, e é compatível com saída de contrato ou correção cadastral (interpretação: os dados não dizem o motivo).
-- **Ressalva:** a hipótese H06 como um todo foi **inconclusiva**; a parte das saídas (acima) foi o que o teste confirmou, e o efeito de início de mês sobre a produção dependia de um único mês.
+- **Ressalva:** a hipótese H06 como um todo foi **inconclusiva**. Na parte das saídas, o teste **refutou** a ideia de que as quedas fossem migração entre contratos (a contrapartida cobre só 16,2% do volume); a leitura acima vem dessa refutação. O efeito de início de mês sobre a produção dependia de um único mês.
 
 **Fonte:** capacidades e pontos calculados em `analises/gerar_analises.py` (`capacidade_mw_por_data`, `analises/calculos.py`, de `client.csv`, 01/09/2021 a 29/05/2023); quedas e altas em [H06](../hipoteses/resultados/H06-capacidade-degraus-mensais.md). A fase 0 cita 58 MW para as casas no fim do período; a conta do script dá 60,5 MW na última data (29/05/2023). O total de 148,2 MW é igual nas duas.
 
@@ -83,11 +83,11 @@ python -I analises/gerar_analises.py data/extraido analises
 
 ## f. Preço
 
-**Número forte: o preço médio das 10% horas mais caras é 3,4 vezes a mediana, mas, na primavera de 2023, essas horas respondem por só 17% do custo do erro de previsão.**
+**Número forte: na primavera de 2023, as 10% horas mais caras respondem por só 17% do custo do erro de previsão, e os 2 picos acima de 1.000 €/MWh são eventos reais.** Esse resultado vale para um período calmo (ver a ressalva abaixo).
 
 ![Preço da energia e quão mais cara é a hora cara](figuras/f_preco.png)
 
-- **Os picos são reais e ficam nos dados.** Só 2 horas passam de 1.000 €/MWh (07/12/2021, às 8h locais, e 17/08/2022, às 18h locais). Ambas caem em dias em que o preço médio do dia era mais que o dobro da mediana dos 30 dias anteriores; a de 4.000 €/MWh tem análise do regulador da Estônia ([H15](../hipoteses/resultados/H15-picos-de-preco-reais.md)). Há também 36 horas de preço zero ou negativo, quase todas em fins de semana, ao meio-dia, de abril e maio de 2023.
+- **Os picos são reais e ficam nos dados.** Só 2 horas passam de 1.000 €/MWh (07/12/2021, às 8h locais, e 17/08/2022, às 18h locais). Ambas caem em dias em que o preço médio do dia era mais que o dobro da mediana dos 30 dias anteriores; a de 4.000 €/MWh tem análise do regulador da Estônia ([H15](../hipoteses/resultados/H15-picos-de-preco-reais.md)). Há também 36 horas de preço zero ou negativo, 26 delas em fins de semana, a maioria entre 11h e 16h locais, e 33 em abril e maio de 2023.
 - **Concentração do custo:** usando o preço do dia como aproximação do custo do desbalanço, as 10% horas mais caras respondem por 15,7% a 17,2% do custo proxy de fevereiro a maio de 2023, e a escolha entre modelos é a mesma pelo erro em kWh ou pelo custo em euros ([H08](../hipoteses/resultados/H08-custo-desbalanco-ponderado.md)).
 - **Ressalva importante: esse período foi calmo.** A razão entre o preço das horas caras e a mediana foi 1,95 nas janelas de teste, contra 3,36 na série inteira e 2,79 na crise de agosto a novembro de 2022. A concentração do custo **na crise de 2022 não foi medida**, então o resultado de 17% vale para a primavera de 2023, e não para um ano de preços turbulentos. Além disso, o preço de desbalanço real não está nos dados e o preço do dia seguinte é só uma aproximação.
 
