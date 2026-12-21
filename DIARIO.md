@@ -27,7 +27,7 @@ Siglas: H = hipótese; F = hipótese da fase 0; "decisão N" = `hipoteses/deciso
 6. **Tratamento de preços, nível B** (H03, H04, H11, H12, H22, H24), **tratamento das bases (PR-02)** e **nível C**
    reduzido a H08, H15 e H20 (decisão 13).
 7. **Validação temporal e linha de base (PR-03)**, **job e painel em Docker (PR-06)**, **análises de negócio (PR-05)**.
-8. **Modelo (PR-04): pendente.** Ver a última seção.
+8. **Modelo (PR-04).** No `main`. Ver a última seção.
 
 ---
 
@@ -90,10 +90,12 @@ cliente (`is_business`), `product_type` e hora (`docs/fase-0/fase-0.md`; `docs/t
 - A H10 teve uma sensibilidade (lags normalizados, B_n e B_nw) acrescentada **depois** da primeira leitura. O veredito
   seguiu a versão literal; a sensibilidade só mostra que a melhor variante empata com o nível.
 - A H24 foi confirmada pela letra, mas o portão registrou que o ganho vem da base dos graus-dia e mandou validá-la fora da
-  amostra no PR-04 (decisão 12). Antes do teste, a duração do dia foi acrescentada como controle porque temperatura e
+  amostra no PR-04 (decisão 12); no PR-04 a comparação 10 °C contra 15 °C saiu inconclusiva e ainda dentro da amostra
+  (`docs/modelo.md`). Antes do teste, a duração do dia foi acrescentada como controle porque temperatura e
   duração do dia andam juntas (decisão 6); os critérios ficaram como estavam.
 - A H22 foi desenhada com capacidade desigual entre os modelos (600 contra 300 árvores) e por isso não separa o efeito da
-  separação do efeito de capacidade: decisão adiada para o PR-04 (decisão 11).
+  separação do efeito de capacidade: decisão adiada para o PR-04 (decisão 11), que usou modelo único e a deixou aberta
+  (decisão 17).
 - O explorador corrigiu duas vezes o próprio script **antes** de qualquer veredito: na H06 o corte de nuvens estava em
   porcentagem em vez de fração; na H20 as "horas completas" pela moda do número de unidades eliminavam meses inteiros
   (`resultados/H06-...md`, desvios; `resultados/H20-...md`, desvios).
@@ -201,7 +203,8 @@ disponibilidade, "D-1" foi lido como o preço do dia D-1 publicado em D-2, **lei
 (`docs/tratamento.md`, "Pendências para o portão", item 3).
 
 **O que se aprendeu.** Até aqui, o gás é a base com menos história: não gerou hipótese própria nem atributo decidido no
-registro. Se entra no modelo é decisão do PR-04.
+registro. No PR-04 ele **não entrou** como atributo: nem o preço do gás nem o preço do mercado do dia seguinte são
+atributos do modelo, e o preço da eletricidade só entra no erro em euros (`docs/modelo.md`, seção 2).
 
 ---
 
@@ -231,7 +234,8 @@ em cm) (fase 0).
 - Decisão 1 (nível A), com quatro opções: o histórico é tratado como fuso fixo UTC+3 e convertido para a hora local
   (Europe/Tallinn), subtraindo 1 h só no horário padrão (opção B). 790.274 linhas deslocadas (46,2%), 448 linhas de hora
   repetida do outono mantidas e sinalizadas, 4 duplicatas do CSV descartadas (`docs/tratamento.md`).
-- A causa (fuso fixo) é **inferida, não confirmada**; o impacto no erro do modelo será medido no PR-04, que não entrou.
+- A causa (fuso fixo) é **inferida, não confirmada**; o impacto no erro do modelo foi medido no PR-04 e saiu contra a
+  expectativa (decisão 16; ver "Resultado do modelo", no fim).
 
 **O que se aprendeu, e o erro que o processo pegou.**
 - A H01 foi **reescrita no portão**: o critério original só confirmava se a defasagem ótima fosse diferente de zero, mas a
@@ -288,8 +292,9 @@ em cm) (fase 0).
   o QA do PR-02 deixou **de propósito um teste vermelho** (`test_neve_acumulada_nao_e_negativa`: 180 condado-dias com neve
   acumulada entre −0,0019 e 0 cm) em vez de afrouxá-lo com tolerância. O portão escolheu truncar; o teste ficou verde sem
   ser alterado. A evidência virou teste reproduzível. `com_neve` não muda em nenhum dos 10.192 condado-dias; que a H04 não
-  seja afetada é **inferência**, que o PR-04 deve confirmar rodando o modelo com e sem a truncagem
-  (`hipoteses/decisoes.md`, decisão 15; `docs/tratamento.md`).
+  seja afetada é **inferência**; o PR-04 devia confirmá-la rodando o modelo com e sem a truncagem, mas essa conta foi
+  **dispensada por prazo** (decisão 17) e a inferência segue sem medida (`hipoteses/decisoes.md`, decisão 15;
+  `docs/tratamento.md`).
 - Neve acumulada (decisão 10): 49,4% dos condado-dias de nov–mar com 1 cm ou mais (a H04 registra 49%). O PR-02 corta o
   observado no rótulo (09h local no inverno), enquanto o script da H04 usava 10h local.
 - Previsão no PR-02: 896 linhas de hora repetida mantidas e sinalizadas; só a rodada de D-1 é devolvida por
@@ -299,7 +304,7 @@ em cm) (fase 0).
 - A regra de relógio do `CLAUDE.md` é uma boa primeira aproximação, mas a medição por `data_block_id` mostrou três pontos
   em que a letra da tabela e o dado divergem (histórico, `hours_ahead`, preço e gás). O PR-02 seguiu o dado e **deixou a
   atualização do `CLAUDE.md` para o portão**; ela continua pendente (`docs/tratamento.md`, "Pendências para o portão").
-- A H04 e a decisão 15 deixam uma conta para o PR-04: rodar o modelo de inverno com e sem a truncagem.
+- A H04 e a decisão 15 deixaram uma conta para o PR-04, rodar o modelo de inverno com e sem a truncagem, que não foi feita.
 
 ---
 
@@ -369,10 +374,57 @@ PR-02), o incidente do volume Docker, as pendências do auditor e a nota sobre m
 etapas** (código, verificação, QA, auditoria) foi a causa de reprovação automática no PR-02, no PR-03 e no PR-05, sempre
 porque algo mudou depois da etapa que deveria vir depois dele.
 
-## Resultado do modelo: pendente
+## Resultado do modelo
 
-**PENDENTE.** O modelo (PR-04) ainda não foi mergeado. Esta seção será preenchida com `docs/modelo.md` depois do merge,
-com o resultado do modelo contra a linha de base de 69,97 kWh de MAE em J1–J7 (73,22 kWh só em J5–J7, fora da escolha do lag) e 15,2 milhões de euros de erro somado nas janelas
-(ver `train.csv`, acima), e com as medições que as decisões deixaram para ele: o efeito da conversão de fuso (decisão 1),
-a H22 com capacidade igual (decisão 11), a base dos graus-dia de 10 °C contra 15 °C (decisão 12) e a truncagem da neve
-com e sem (decisão 15). A seção g de `analises/negocio.md` (erro em euros por hora do dia) também espera o PR-04.
+Fonte: `docs/modelo.md`, `resultados/modelo_metricas.json` e `hipoteses/decisoes.md` (decisões 16 e 17). O modelo é um
+LightGBM único, com `is_consumption` como atributo, comparado com a linha de base de lag 168 h nas mesmas 7 janelas.
+
+**O que se tentou e o que saiu.** A linha de base ficou em 69,97 kWh de MAE e 15,20 milhões de euros de erro somado nas
+janelas. O modelo, nas mesmas 1.362.340 linhas, chegou a 49,28 kWh (**−29,6%**) e 10,92 milhões de euros (**−28,2%**;
+15.202.621 € contra 10.920.833 €). O erro em euros usa o preço do mercado do dia seguinte, não o de desbalanço, que não
+está nos dados: serve para comparar, não como valor absoluto.
+
+| Janela | MAE base (kWh) | MAE modelo (kWh) |
+|---|---:|---:|
+| J1 | 75,46 | 58,54 |
+| J2 | 80,65 | 55,09 |
+| J3 | 65,77 | 44,03 |
+| J4 | 48,96 | 36,21 |
+| J5 | 45,66 | 33,49 |
+| J6 | 69,13 | 46,96 |
+| J7 | 105,71 | 71,51 |
+
+O modelo vence nas 7 janelas, nas quatro estações e nas duas séries (produção 62,50 → 37,90; consumo 77,44 → 60,67). A J1
+treina só com o inverno e prevê a primavera, e ainda assim vence.
+
+**Fora da escolha do lag.** O 69,97 inclui J1–J4, que serviram para escolher o lag; só em J5–J7 a base é 73,22 kWh
+(`baseline_metricas.json`, `mae_kwh_avaliacao`). O `modelo_metricas.json` não traz um MAE do modelo agregado só em J5–J7
+(só por janela), então ele não é citado aqui. Em cada uma de J5, J6 e J7 o modelo vence a base (tabela).
+
+**O que se aprendeu.** 95,8% do ganho vêm dos lags e médias do alvo (`media_7d_mesma_hora` 62%, `lag_168h` 20%); clima
+previsto e graus-dia somam 1,5%, clima medido 0,2%, feriado 0,12% e neve 0,1%. O trabalho pesado é a modelagem em nível com
+lags; o que o clima faz em dias específicos (frio, feriado) não foi medido.
+
+**H01, conclusão corrigida (decisão 16).** A evidência da H01 era a correlação do clima medido da mesma hora com a
+produção, e a decisão 1 adotou a correção. Medido no modelo, no inverno (a única estação em que a correção muda as
+horas) ela **piora** o MAE em 0,275 kWh (33,372 contra 33,097; IC95% +0,09 a +0,45, sem incluir zero). No total é
+**inconclusivo**: +0,11 kWh (IC −0,03 a +0,25) e 0,03% em euros. O portão **manteve a correção por prazo**, sem reverter a
+decisão 1. Ressalvas: uma só semente por variante, os `hist_*` respondem por só 0,2% do ganho, e a explicação de por que a
+correção não ajuda é hipótese não testada. A revisão (várias sementes, hora de cada `hist_*`) ficou nas pendências de
+`agentes/evolucao-processo.md`. A conclusão acima é a corrigida registrada na decisão 16; este diário não reconstrói
+como a primeira redação do relatório a descrevia.
+
+**Limitações do relatório do PR-04** (`docs/modelo.md`, seção 6):
+- Decisão 15 dispensada por prazo: a truncagem de neve e precipitação não foi medida no modelo (efeito inferido como
+  desprezível, 0,1% do ganho).
+- Decisão 11 (H22, modelo único contra separados) continua aberta.
+- Base de graus-dia 10 °C contra 15 °C: inconclusiva (49,60 contra 49,18 kWh, menos que o ruído de semente de 0,72) e
+  dentro da amostra (fev–mai/2023 cai em J6–J7).
+- Uma só semente; hiperparâmetros fixos além da perda e do número de árvores; 180 segmentos-dia de segmentos novos sem
+  previsão em 49 dias.
+- Achados baixos pendentes: hora repetida do outono descartada nas duas ocorrências (comentário e filtro divergem); o teste
+  com dados reais só envenena o alvo; os testes de aceite leem o JSON; `prever` usa estado global e não valida `D`
+  (resolver no PR-06).
+
+**Mantido pendente.** A seção g de `analises/negocio.md` (erro em euros por hora do dia) e a comparação do modelo com a
+linha de base no painel.

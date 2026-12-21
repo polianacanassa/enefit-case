@@ -9,9 +9,10 @@ do projeto estão em `CLAUDE.md`, incluindo o relógio dos dados (para prever o 
 às 11h de D-1).
 
 **Estado do projeto.** Entregues e no `main`: ferramentas do processo (PR-01), tratamento das bases (PR-02),
-validação temporal e linha de base (PR-03), análises de negócio (PR-05) e job + painel em Docker (PR-06). **O modelo
-(PR-04) ainda não foi mergeado**, então não há resultado de modelo neste repositório: ver a seção
-[Resultado do modelo (PENDENTE)](#resultado-do-modelo-pendente).
+validação temporal e linha de base (PR-03), modelo (PR-04), análises de negócio (PR-05) e job + painel em Docker
+(PR-06). O modelo erra 49,28 kWh por linha contra 69,97 da linha de base e 10,92 milhões de euros contra 15,20 milhões
+(`docs/modelo.md`): ver a seção [Resultado do modelo](#resultado-do-modelo). Seguem pendentes a seção g de
+`analises/negocio.md` e as limitações listadas ali.
 
 Onde está a história do projeto: [`DIARIO.md`](DIARIO.md) (por base de dados, com o que deu errado e foi corrigido).
 
@@ -138,7 +139,7 @@ docs/
   fase-0/                pré-exploração (fase-0.md) e como foi executada
   tratamento.md          tratamento das bases e o que está disponível às 11h de D-1
   tratamento-precos.md   alinhamento de hora dos preços
-  modelo.md              (ainda não existe: virá com o PR-04)
+  modelo.md              modelo LightGBM, resultados contra a linha de base, H01 com e sem fuso [PR-04]
 agentes/
   processo.md            fluxo de hipótese e de PR, tabela de uso de IA, modelos por papel
   evolucao-processo.md   o que o processo revelou sobre si mesmo
@@ -174,8 +175,9 @@ estar listada aqui.
   portão**; o `CLAUDE.md` não foi alterado: histórico cortado pelo `data_block_id`, que equivale a 09h local no horário
   padrão; `hours_ahead` 22–45 só vale no verão (23–46 no horário padrão: 292 dias); preço e gás "D-1" lidos como
   publicados em D-2, sem conferência com a publicação real do mercado (`docs/tratamento.md`, "Pendências para o portão").
-- A causa do fuso do histórico (UTC+3 fixo) é inferida, não confirmada (decisão 1). O efeito no erro do modelo será medido
-  no PR-04, que não entrou.
+- A causa do fuso do histórico (UTC+3 fixo) é inferida, não confirmada (decisão 1). O efeito no erro do modelo foi medido
+  no PR-04: no inverno a correção piora o MAE, no total é inconclusivo, e ela foi mantida por prazo (decisão 16; ver
+  [Resultado do modelo](#resultado-do-modelo)).
 - O alvo é tratado como kWh, mas a H14 só exclui Wh e MWh; não prova a unidade.
 - O preço de desbalanço real não está nos dados: o erro em euros usa o preço do dia (|erro kWh| × €/MWh ÷ 1.000) como
   aproximação (H08; `resultados/FORMATO.md`). Preços só vão até 30/05/2023 23h CET, então as 2.990 linhas de
@@ -189,21 +191,23 @@ estar listada aqui.
 - Das 27 hipóteses, 19 foram testadas. H07, H09, H17, H19, H21, H23, H25 e H26 ficaram de fora **por prazo, não por
   falta de mérito** (decisões 10 e 13).
 - Três resultados são **inconclusivos**: H06 (um mês decide a Parte A), H20 (sem junho a agosto de 2023) e H22 (desenho
-  com capacidades desiguais; decisão adiada para o PR-04).
+  com capacidades desiguais; a decisão 11 foi adiada para o PR-04, que usou modelo único e **não a resolveu**, decisão 17).
 - H24 foi confirmada pela letra do critério, mas 13 dos 14 pontos de ganho vêm da escolha da base dos graus-dia, não da
-  forma em faixas (sensibilidade feita depois do resultado, fora do critério). A base 10 °C contra 15 °C deve ser validada
-  no PR-04.
-- H04 e a truncagem de neve e precipitação (decisão 15): a H04 foi medida sem a truncagem; o PR-04 deve rodar o modelo de
-  inverno com e sem ela. O ganho de MAE da H04 (5,39% contra o limite de 5%) é frágil.
+  forma em faixas (sensibilidade feita depois do resultado, fora do critério). A base 10 °C contra 15 °C foi comparada no
+  PR-04 e ficou inconclusiva, dentro da amostra (`docs/modelo.md`, seções 5 e 6).
+- H04 e a truncagem de neve e precipitação (decisão 15): a H04 foi medida sem a truncagem; o PR-04 **não** rodou o modelo
+  de inverno com e sem ela (dispensado por prazo, decisão 17). O ganho de MAE da H04 (5,39% contra o limite de 5%) é frágil.
 - Os testes de nível B usam uma só janela de 2023 (fev–mai ou mar–mai), hiperparâmetros fixos e 1 a 3 sementes, com
   ruído entre sementes de 1% a 2% (H03, H10, H22).
 - A concentração do custo nas horas caras (H08, 15,7% a 17,2%) vale para a primavera de 2023, de preço calmo (razão 1,95
   contra 3,36 na série inteira); a crise de 2022 não foi medida.
 
 **Código e processo**
-- `src/modelo/` não existe: o contrato do job com o modelo (`treinar(dados_dir, ate)` e `prever(objeto, dia)`) foi testado
-  só com um módulo falso; se o modelo real não respeitar `ate`, o vazamento volta (relatório do PR-06, item G).
-- A leitura do `train.csv` em `src/validacao/` é provisória; o PR-04 deve trocá-la pela de `src/dados/`.
+- O contrato do job com o modelo (`treinar(dados_dir, ate)` e `prever(objeto, dia)`) foi testado no PR-06 só com um
+  módulo falso (relatório do PR-06, item G). O `src/modelo/` do PR-04 exige `ate` e há testes de que o alvo posterior ao
+  corte não é usado (`docs/modelo.md`, seção 2); a integração do job com o modelo real não está registrada neste texto.
+- A `validacao.executar` agora lê a saída de `src/dados/`, e a linha de base gerada assim é idêntica à do PR-03
+  (`docs/modelo.md`, seção 1).
 - Painel (achados baixos aceitos no PR-06): o MAE do painel mistura as janelas de escolha (J1–J4) e de avaliação (J5–J7)
   do lag; lê 1,36 milhão de linhas em memória; `DIA_D` aceita formatos ambíguos (`05/06/2023` vira 6 de maio, `today`,
   `NaT` com traceback).
@@ -214,7 +218,7 @@ estar listada aqui.
 - `requirements.txt` não tem lockfile: o `pip-audit` resolve para as versões atuais do índice.
 - Análises de negócio (PR-05), achados baixos abertos: números citados à mão fora de `analises/numeros_das_hipoteses.py`,
   jargão sem explicação (desbalanço, mediana, R²), `gerar_analises.py` sem mensagem de domínio quando falta dado
-  (`agentes/registro/PR-05/relatorio.md`). A seção g (erro em euros por hora do dia) é um esqueleto até o PR-04.
+  (`agentes/registro/PR-05/relatorio.md`). A seção g (erro em euros por hora do dia) continua um esqueleto, pendente.
 - Uso de IA: quase tudo estimado e sem USD (ver abaixo).
 
 ## Como trabalhei com agentes
@@ -266,7 +270,9 @@ pesquisador rodou depois, sem ler a fase 0 (`docs/fase-0/como-foi-executada-fase
    - **PR-06:** a verificação achou um problema **alto** (o job treinaria o modelo sem corte em D-2) e outro médio; o
      programador corrigiu cada um com teste de regressão. Fica ao portão o incidente do
      volume apagado.
-   - Os PRs 01, 02, 03, 05 e 06 estão no `main`; o PR-04 não.
+   - **PR-04:** os resultados da H01 saíram contra a expectativa (a correção de fuso piora o inverno) e o portão decidiu
+     mantê-la por prazo (decisão 16); a decisão 15 foi dispensada por prazo e a 11 ficou aberta (decisão 17).
+   - Os PRs 01 a 06 estão no `main`.
 
 ### Resumo de uso de IA
 
@@ -310,7 +316,8 @@ Por frente:
 
 Observações: (i) nas linhas `medido` o valor é o total informado, sem separar entrada e saída (registrado em
 `tokens_entrada`); (ii) os 475.000 e 565.000 tokens do verificador são estimativas "grosseiras pelo tamanho do
-contexto", segundo as próprias notas do CSV; (iii) a frente `PR-04` não aparece porque o PR ainda não foi executado;
+contexto", segundo as próprias notas do CSV; (iii) a frente `PR-04` não aparece porque esta tabela não foi recalculada depois do PR-04 entrar no `main`; soma
+pendente sobre o CSV atual;
 (iv) a tabela consolidada por PR (`uso_ia.csv`) deixa `pct_*` e `usd_*` vazios pelo mesmo motivo.
 
 ### Evolução do processo
@@ -330,9 +337,59 @@ contexto", segundo as próprias notas do CSV; (iii) a frente `PR-04` não aparec
   restringir o Bash.
 - Pendências do auditor e do `.env` listadas no arquivo.
 
-## Resultado do modelo (PENDENTE)
+## Resultado do modelo
 
-**PENDENTE.** Esta seção será preenchida com `docs/modelo.md` depois do merge do PR-04. Nenhum resultado de modelo foi
-escrito aqui, de propósito. Sem esse PR também ficam em aberto: a seção g de `analises/negocio.md` (erro em euros por hora
-do dia), a comparação do modelo com a linha de base no painel e as medições que as decisões 1, 11, 12 e 15 deixaram para o
-PR-04.
+Fonte de tudo abaixo: `docs/modelo.md`, `resultados/modelo_metricas.json` e `hipoteses/decisoes.md` (decisões 16 e 17).
+Um LightGBM único prevê consumo e produção de cada segmento; a linha de base é o lag de 168 h do PR-03.
+
+**Erro em euros primeiro.** Nas mesmas 1.362.340 linhas, o erro em euros cai de 15,20 milhões (15.202.621 €) para 10,92
+milhões (10.920.833 €), **−28,2%**. O MAE cai de 69,97 para 49,28 kWh, **−29,6%**. Ressalva: o euro usa o preço do mercado
+do dia seguinte, não o preço de desbalanço (que não está nos dados); serve para comparar modelo e linha de base, não como
+valor absoluto da conta.
+
+O modelo vence em todas as 7 janelas, nas quatro estações e nas duas séries (produção 62,50 → 37,90 kWh; consumo
+77,44 → 60,67).
+
+| Janela | MAE base (kWh) | MAE modelo (kWh) |
+|---|---:|---:|
+| J1 | 75,46 | 58,54 |
+| J2 | 80,65 | 55,09 |
+| J3 | 65,77 | 44,03 |
+| J4 | 48,96 | 36,21 |
+| J5 | 45,66 | 33,49 |
+| J6 | 69,13 | 46,96 |
+| J7 | 105,71 | 71,51 |
+
+**Fora da escolha do lag.** Os 69,97 da linha de base incluem J1–J4, que serviram para escolher o lag; só em J5–J7 a
+base é 73,22 kWh (`baseline_metricas.json`, `mae_kwh_avaliacao`). O `modelo_metricas.json` traz o MAE do modelo por janela,
+mas **não separa um MAE agregado do modelo só em J5–J7**; por isso o texto não o cita. Janela a janela, em J5, J6 e J7 o
+modelo também vence (tabela acima). O modelo também não escolheu hiperparâmetros na avaliação: perda e número de árvores
+foram escolhidos antes da J1, em fev–mar/2022.
+
+**De onde vem o ganho.** 95,8% do ganho do modelo vêm dos lags e médias do alvo (`media_7d_mesma_hora` 62%, `lag_168h`
+20%). Clima previsto e graus-dia somam 1,5%, o clima medido 0,2%, o feriado 0,12% e a neve 0,1%. Isso vale para o MAE geral;
+não diz que clima, feriado e neve sejam irrelevantes em dias específicos, o que o PR não mediu.
+
+**H01 (correção de fuso do histórico), conclusão corrigida (decisão 16).** No inverno, a única estação em que a correção
+muda as horas, ela **piora** o MAE em 0,275 kWh (33,372 com correção contra 33,097 sem; intervalo de 95% de +0,09 a +0,45,
+que não inclui zero). No total, o resultado é **inconclusivo**: +0,11 kWh (IC de −0,03 a +0,25) e 0,03% em euros. O portão
+decidiu **manter a correção por prazo**. Ressalvas: uma só semente por variante; os atributos `hist_*` respondem por só
+0,2% do ganho; por que a correção não ajuda é uma explicação não testada. A revisão (várias sementes, hora de cada `hist_*`)
+está nas pendências de `agentes/evolucao-processo.md`.
+
+**Limitações do relatório do PR-04** (`docs/modelo.md`, seção 6):
+- Decisão 15 (truncagem de neve e precipitação previstas) dispensada por prazo: o efeito não foi medido, só inferido como
+  desprezível (neve = 0,1% do ganho).
+- Decisão 11 (modelo único contra separados, H22) continua aberta; o PR-04 usa modelo único.
+- Base de graus-dia 10 °C contra 15 °C: inconclusiva (MAE 49,60 contra 49,18, diferença menor que o ruído de semente de
+  0,72 kWh) e feita dentro da amostra (fev–mai/2023 está em J6–J7).
+- Uma só semente por variante; hiperparâmetros não ajustados além da perda e do número de árvores.
+- Segmentos novos: um segmento que só aparece no alvo de D e não está na foto de D-2 fica sem previsão (180 segmentos-dia
+  em 49 dias do período).
+- Achados baixos da verificação sem correção: hora repetida do outono descartada nas duas ocorrências (comentário e filtro
+  divergem); o teste com dados reais só envenena o alvo (o envenenamento de todas as bases está só no teste sintético); os
+  testes de aceite leem o JSON, então uma regressão só aparece quando ele é regerado; `prever` usa estado global
+  (`_ULTIMO`) e não valida o tipo de `D`, a resolver no PR-06.
+
+**Mantido pendente:** a seção g de `analises/negocio.md` (erro em euros por hora do dia) e a comparação do modelo com a
+linha de base no painel não constam do `docs/modelo.md`.
