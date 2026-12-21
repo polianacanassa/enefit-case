@@ -32,3 +32,4 @@ O contador de tokens da sessão provavelmente não inclui o consumo dos subagent
 - `scripts/auditar_pr.py`: `fora_do_codigo()` isenta da checagem de ordem qualquer `agentes/**/*.md`, inclusive `agentes/processo.md` e subpastas; limitar ao que de fato é documento de evolução (por exemplo, só `agentes/evolucao-processo.md`) e cobrir o `processo.md` com teste.
 - Documentar as regras de exclusão da checagem de ordem (registro, testes do QA, `agentes/*.md`) na docstring do auditor, no `processo.md` e no `auditor.md`.
 - Atualizar a contagem do PR-01 no título da primeira seção: o PR fechou com 7 verificações, 6 revisões e 3 execuções de QA.
+- Incidente no PR-06: o verificador apagou um volume Docker (enefit-case_dados) que julgou ser sobra de outra sessão. Nada essencial se perdeu, mas o verificador deveria ser só leitura e não remover recursos. Proposta: proibir no prompt do verificador comandos que apagam (docker rm/volume rm, rm) e restringir Bash.

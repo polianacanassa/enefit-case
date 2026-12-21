@@ -1,0 +1,37 @@
+# docker compose up: o job baixa os dados (se faltarem), roda o pipeline do dia D e grava em resultados/;
+# o painel sobe junto e mostra os resultados assim que existirem.
+#
+# Token do Kaggle: KAGGLE_API_TOKEN no .env da raiz (veja .env.example) ou no ambiente. Nunca vai para a imagem.
+services:
+  job:
+    build: .
+    image: enefit-case
+    command: ["python", "scripts/job.py"]
+    environment:
+      KAGGLE_API_TOKEN: ${KAGGLE_API_TOKEN:-}
+      DIA_D: ${DIA_D:-}
+    volumes:
+      - dados:/app/data
+      - resultados:/app/resultados
+    restart: "no"
+
+  painel:
+    image: enefit-case
+    pull_policy: never  # a imagem é construída pelo serviço job; não existe no Docker Hub
+    depends_on:
+      - job
+    ports:
+      # Só na sua máquina. Para expor na rede, troque por "8501:8501".
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - resultados:/app/resultados:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8501/_stcore/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  dados:
+  resultados:
