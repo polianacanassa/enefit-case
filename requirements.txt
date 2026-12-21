@@ -5,4 +5,4 @@ pyarrow>=15
 # Versão registrada no tratamento de feriados (decisão 9 de hipoteses/decisoes.md).
 holidays==0.111
 pytest>=8
-matplotlib>=3.8
+matplotlib>=3.8,<4

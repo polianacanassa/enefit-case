@@ -2,8 +2,9 @@
 
 Uso: python -I analises/gerar_analises.py <dir_dados> [dir_saida=analises]
 - Lê `train.csv`, `client.csv` e `electricity_prices.csv`; grava `figuras/*.png` e `numeros_calculados.json` (só agregados, sem dados brutos).
-- Os números de hipóteses (H04, H06, H08, H15, H16, H18, H20, H24) vêm de `numeros_das_hipoteses.py`, conferidos pelos testes.
-- Horas do alvo na hora local da Estônia; os preços ficam em CET/CEST e, para alinhar à hora local, somam-se 1 h (H27).
+- Os números de hipóteses (H04, H06, H08, H15, H16, H18, H20, H24) vêm de `numeros_das_hipoteses.py`: as figuras b, c e f leem os valores de lá (`valor`),
+  e `tests/test_analises_numeros.py` confere cada um contra o arquivo de resultado e contra o texto de `negocio.md`.
+- Horas do alvo na hora local da Estônia; os preços ficam em CET/CEST e são alinhados com `enefit.tratamento_precos.alinhar_precos_hora_local` (+1 h, H27; falha se o arquivo não tiver a estrutura esperada).
 """
 import json, sys, importlib.util
 from pathlib import Path
@@ -13,10 +14,13 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 AQUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(AQUI.parent / "src"))   # código do próprio repositório (tratamento de preços)
+from enefit.tratamento_precos import alinhar_precos_hora_local
 def _carrega(nome):
     spec = importlib.util.spec_from_file_location(nome, AQUI / f"{nome}.py")
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 calc = _carrega("calculos")
+valor = _carrega("numeros_das_hipoteses").valor
 
 AZUL, LARANJA, CINZA, VERDE = "#1f5fa8", "#d9822b", "#8c8c8c", "#2e8b57"
 plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True,
@@ -33,8 +37,8 @@ def main(dados, saida):
     tr = pd.read_csv(f"{dados}/train.csv", parse_dates=["datetime"])
     tr = tr[tr.target.notna()]                                      # 528 alvos nulos da troca de horário (H02)
     cl = pd.read_csv(f"{dados}/client.csv", parse_dates=["date"])
-    pr = pd.read_csv(f"{dados}/electricity_prices.csv", parse_dates=["forecast_date"]).drop_duplicates("forecast_date")
-    pr["datetime"] = pr.forecast_date + pd.Timedelta(hours=1)
+    pr = alinhar_precos_hora_local(pd.read_csv(f"{dados}/electricity_prices.csv", parse_dates=["forecast_date", "origin_date"]))
+    pr["datetime"] = pr.datetime_local   # hora local da Estônia, sem fuso no valor
     N = {}
 
     # (a) produção sobre consumo e perfil horário de compra e venda
@@ -72,7 +76,7 @@ def main(dados, saida):
     N["res_kwh_ponto_dia_dez22"] = round(float(res[P("2022-12")]), 2)
     N["res_razao_inverno_verao_jan22_jul22"] = round(float(res[P("2022-01")] / res[P("2022-07")]), 2)
     N["res_razao_inverno_verao_dez22_jul22"] = round(float(res[P("2022-12")] / res[P("2022-07")]), 2)
-    N["emp_kwh_ponto_dia_jan22"] = round(float(emp[P("2022-01")]), 1); N["emp_kwh_ponto_dia_jan23"] = round(float(emp[P("2023-01")]), 1)
+    N["emp_kwh_ponto_dia_jul22"] = round(float(emp[P("2022-07")]), 1); N["emp_kwh_ponto_dia_jan22"] = round(float(emp[P("2022-01")]), 1); N["emp_kwh_ponto_dia_jan23"] = round(float(emp[P("2023-01")]), 1)
     N["emp_variacao_jan22_jan23_pct"] = round(calc.variacao_percentual(emp[P("2022-01")], emp[P("2023-01")]), 1)
     N["res_variacao_jan22_jan23_pct"] = round(calc.variacao_percentual(res[P("2022-01")], res[P("2023-01")]), 1)
     fig, ax = plt.subplots(1, 2, figsize=(11, 4))
@@ -112,7 +116,7 @@ def main(dados, saida):
     ax[0].annotate("17/08/2022: 4.000 €/MWh em uma hora\n(evento real, confirmado em H15)", (mx.idxmax(), mx.max()), textcoords="offset points", xytext=(-175, -50), color=LARANJA, arrowprops=dict(arrowstyle="-", color=LARANJA))
     ax[0].set_ylabel("€/MWh"); ax[0].set_title("O preço da energia na crise de 2022"); ax[0].legend(frameon=False, loc="center left")
     nomes = ["Série\ninteira", "Crise\nago–nov/22", "Calmo\nfev–mai/23"]
-    razoes = [3.36, 2.79, 1.95]   # H08 (conferidos em tests/test_analises_numeros.py)
+    razoes = [valor("h08_razao_serie"), valor("h08_razao_crise"), valor("h08_razao_janelas")]   # H08
     barras = ax[1].bar(nomes, razoes, color=[AZUL, AZUL, CINZA])
     for b, v in zip(barras, razoes):
         ax[1].text(b.get_x() + b.get_width() / 2, v + 0.05, f"{v:.2f}×".replace(".", ","), ha="center", fontweight="bold")
@@ -122,20 +126,21 @@ def main(dados, saida):
     # (b) tempo e (c) autoconsumo: figuras com números dos resultados das hipóteses
     fig, ax = plt.subplots(1, 2, figsize=(11, 4))
     faixas = ["acima de 10 °C", "0 a 10 °C", "−10 a 0 °C", "abaixo de −10 °C"]
-    incl = [0.12, 4.65, 5.65, 7.02]   # H24, modelo em faixas: aumento do consumo (% do consumo médio) por °C a menos
+    incl = [-valor("h24_faixa_maior_10"), -valor("h24_faixa_10_a_0"), -valor("h24_faixa_0_a_menos10"), -valor("h24_faixa_menor_10")]   # H24, modelo em faixas: consumo a mais (% do consumo médio) por °C a menos
     barras = ax[0].bar(faixas, incl, color=[CINZA, AZUL, AZUL, AZUL])
     for b, v in zip(barras, incl):
         ax[0].text(b.get_x() + b.get_width() / 2, v + 0.12, f"{v:.2f}%".replace(".", ","), ha="center", fontweight="bold")
-    ax[0].set_ylabel("Consumo a mais por °C a menos (% do consumo médio)"); ax[0].set_title("Quanto mais frio, mais cada grau pesa (casas)")
+    ax[0].set_ylabel("Consumo a mais por °C a menos (% do consumo médio)"); ax[0].set_title("Consumo das casas por °C a menos, por faixa (H24)")
     ax[0].tick_params(axis="x", labelsize=8)
-    ax[1].bar(["Sem neve acumulada", "Com neve acumulada"], [1.6, 9.7], color=[CINZA, AZUL])
-    for i, v in enumerate([1.6, 9.7]):
+    zeros = [valor("h04_zeros_sem_neve"), valor("h04_zeros_com_neve")]   # H04
+    ax[1].bar(["Sem neve acumulada", "Com neve acumulada"], zeros, color=[CINZA, AZUL])
+    for i, v in enumerate(zeros):
         ax[1].text(i, v + 0.2, f"{v}%".replace(".", ","), ha="center", fontweight="bold")
-    ax[1].set_ylabel("Dias sem produção ao meio-dia (%)"); ax[1].set_title("Neve zera a produção, inverno (H04)")
+    ax[1].set_ylabel("Dias sem produção ao meio-dia (%)"); ax[1].set_title("Dias sem produção ao meio-dia, com e sem neve (H04)")
     salva(fig, "b_efeito_do_tempo.png", saida)
 
     fig, ax = plt.subplots(figsize=(6.5, 4))
-    grupos = ["Residências", "Empresas", "Todas"]; efeito = [-56.0, -39.3, -39.6]   # H16
+    grupos = ["Residências", "Empresas", "Todas"]; efeito = [valor("h16_efeito_residencial"), valor("h16_efeito_empresas"), valor("h16_efeito_todas")]   # H16
     barras = ax.bar(grupos, efeito, color=[AZUL, LARANJA, CINZA])
     for b, v in zip(barras, efeito):
         ax.text(b.get_x() + b.get_width() / 2, v - 3.2, f"{v:.1f}%".replace(".", ","), ha="center", fontweight="bold", color="white")
