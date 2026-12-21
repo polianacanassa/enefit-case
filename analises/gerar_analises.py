@@ -3,7 +3,7 @@
 Uso: python -I analises/gerar_analises.py <dir_dados> [dir_saida=analises]
 - Lê `train.csv`, `client.csv` e `electricity_prices.csv`; grava `figuras/*.png` e `numeros_calculados.json` (só agregados, sem dados brutos).
 - Os números de hipóteses (H04, H06, H08, H15, H16, H18, H20, H24) vêm de `numeros_das_hipoteses.py`: as figuras b, c e f leem os valores de lá (`valor`),
-  e `tests/test_analises_numeros.py` confere cada um contra o arquivo de resultado e contra o texto de `negocio.md`.
+  e `tests/test_analises_numeros.py` confere cada um contra o arquivo de resultado e contra o texto de `negocio.md`. Números do texto fora de `NUMEROS` são citados à mão.
 - Horas do alvo na hora local da Estônia; os preços ficam em CET/CEST e são alinhados com `enefit.tratamento_precos.alinhar_precos_hora_local` (+1 h, H27; falha se o arquivo não tiver a estrutura esperada).
 """
 import json, sys, importlib.util

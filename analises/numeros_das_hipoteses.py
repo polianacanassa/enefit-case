@@ -31,7 +31,7 @@ NUMEROS = {
     "h06_kw_altas": ("104.435 kW", "H06-capacidade-degraus-mensais.md", "capacidade que entrou nas altas", "104.435 kW"),
     "h15_horas_acima_1000": ("Só 2 horas passam de 1.000", "H15-picos-de-preco-reais.md", "horas de preço acima de 1.000 €/MWh", "Só 2 horas passam de 1.000 €/MWh"),
     "h15_zero_ou_negativo_fim_de_semana": ("26 delas em sábado ou domingo", "H15-picos-de-preco-reais.md", "horas de preço zero ou negativo em fim de semana", "26 delas em fins de semana"),
-    "h15_zero_ou_negativo_abr_mai": ("abril e maio de 2023 (33)", "H15-picos-de-preco-reais.md", "horas de preço zero ou negativo em abril e maio de 2023", "33 em abril e maio de 2023"),
+    "h15_zero_ou_negativo_abr_mai": ("abril e maio de 2023 (33", "H15-picos-de-preco-reais.md", "horas de preço zero ou negativo em abril e maio de 2023", "33 em abril e maio de 2023"),
     "h08_razao_serie": ("3,36", "H08-custo-desbalanco-ponderado.md", "preço médio das 10% horas mais caras ÷ mediana, série inteira", "3,36 na série inteira"),
     "h08_razao_crise": ("2,79", "H08-custo-desbalanco-ponderado.md", "mesma razão, ago a nov/2022", "2,79 na crise"),
     "h08_razao_janelas": ("1,95", "H08-custo-desbalanco-ponderado.md", "mesma razão, fev a mai/2023 (janelas de teste)", "foi 1,95 nas janelas de teste"),
@@ -40,7 +40,12 @@ NUMEROS = {
 
 
 def valor(nome: str) -> float:
-    """Valor numérico do primeiro número do texto do resultado (vírgula decimal, sinal tipográfico, ponto de milhar)."""
+    """Valor numérico de uma entrada cujo texto no resultado tem um único número (vírgula decimal, sinal tipográfico, ponto de milhar).
+
+    Levanta ValueError se o texto tiver mais de um número (por exemplo "abril e maio de 2023 (33"), em vez de devolver o primeiro.
+    """
     t = NUMEROS[nome][0].replace("−", "-")
-    m = re.search(r"-?\d[\d.]*(?:,\d+)?", t)
-    return float(m.group(0).replace(".", "").replace(",", "."))
+    achados = re.findall(r"-?\d[\d.]*(?:,\d+)?", t)
+    if len(achados) != 1:
+        raise ValueError(f"{nome}: o texto '{NUMEROS[nome][0]}' não tem exatamente um número")
+    return float(achados[0].replace(".", "").replace(",", "."))

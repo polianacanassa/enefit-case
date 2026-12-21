@@ -75,3 +75,8 @@ def test_todas_as_figuras_sao_usadas_e_as_citadas_existem():
         assert nome in MD, f"figura {nome} não é usada em negocio.md"
     for citada in re.findall(r"\(figuras/([^)]+\.png)\)", MD):
         assert citada in figuras, f"negocio.md cita {citada}, que não existe"
+
+
+def test_valor_recusa_texto_com_mais_de_um_numero():
+    with pytest.raises(ValueError):
+        valor("h15_zero_ou_negativo_abr_mai")
