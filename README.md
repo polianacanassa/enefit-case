@@ -54,10 +54,11 @@ docker compose up --build
   pelo job a partir do dia pedido.
 - O painel só é publicado em `127.0.0.1`. Para expor na rede, troque a porta no `docker-compose.yml`.
 
-**O que não foi verificado.** O `docker compose up` do zero (build da imagem original com `apt-get`, download dentro do
-container) não foi executado nem na verificação nem no QA do PR-06: o ambiente não tinha daemon do Docker e bloqueava
-`deb.debian.org`. Foi testada uma variante da imagem sem a camada `apt` (`agentes/registro/PR-06/relatorio.md`, itens D
-e E). O registro não traz uma execução posterior.
+**Verificado do zero.** Em 20/12 a responsável rodou `docker compose up --build` do zero no GitHub Codespaces, com o
+secret `KAGGLE_API_TOKEN`: o job terminou e o painel abriu na porta 8501 com a linha de base (ver a seção c e
+`agentes/registro/final/teste-docker.md`). Esse teste foi feito fora da sessão de agentes. Durante o PR-06 o ambiente dos
+agentes não tinha daemon do Docker e bloqueava `deb.debian.org`, e só uma variante da imagem sem a camada `apt` foi
+testada ali (`agentes/registro/PR-06/relatorio.md`, itens D e E).
 
 ### b) Sem Docker
 
@@ -72,20 +73,19 @@ O Dockerfile usa `python:3.12-slim`. O `scripts/baixar_dados.sh` precisa de `cur
 
 ### c) GitHub Codespaces (secret `KAGGLE_API_TOKEN`)
 
-**Nada desta seção foi testado: o registro do projeto não traz nenhuma execução em Codespaces, e o repositório não tem
-`.devcontainer/`** (nem `.github/`). Os passos abaixo são os que o próprio repositório sustenta, sem configuração
-inventada:
+Este caminho foi **testado do zero em 20/12**, pela responsável, fora da sessão de agentes: `docker compose up --build`
+num Codespace, com o secret `KAGGLE_API_TOKEN`. O job terminou e o painel abriu na porta 8501 com a linha de base
+(MAE de 69,97 kWh, erro de 15.202.621 € e 1.362.340 linhas). O registro está em
+[`agentes/registro/final/teste-docker.md`](agentes/registro/final/teste-docker.md). O repositório não tem
+`.devcontainer/` (nem `.github/`): vale a imagem padrão do Codespaces.
 
 1. Em GitHub > Settings > Codespaces > Secrets, crie o secret `KAGGLE_API_TOKEN` com o token do Kaggle e dê acesso a este
-   repositório. Secrets do Codespaces chegam como variáveis de ambiente do terminal, que é exatamente o que
-   `scripts/baixar_dados.sh`, `scripts/job.py` e o `docker-compose.yml` leem (`KAGGLE_API_TOKEN`); não é preciso `.env`.
-2. Abra um Codespace sobre o repositório. Como não há `.devcontainer/`, vale a imagem padrão do Codespaces: as
-   dependências do projeto não vêm instaladas.
-3. No terminal: `pip install -r requirements.txt` e `PYTHONPATH=src python scripts/job.py`. O job baixa os dados, trata
-   e roda a linha de base.
-4. Painel: `PYTHONPATH=src streamlit run app/painel.py`; o Codespaces deve encaminhar a porta 8501 (não testado).
-5. Alternativa: `docker compose up --build`, se o Codespace tiver Docker disponível (não verificado; vale o aviso da
-   seção a).
+   repositório. Secrets do Codespaces chegam como variáveis de ambiente do terminal, que é o que `scripts/baixar_dados.sh`,
+   `scripts/job.py` e o `docker-compose.yml` leem (`KAGGLE_API_TOKEN`); não é preciso `.env`.
+2. Abra um Codespace sobre o repositório.
+3. No terminal: `docker compose up --build`.
+4. O Codespaces encaminha a porta 8501: abra o painel por ela. Até o job terminar o painel mostra um aviso; depois,
+   recarregue a página.
 
 A frase do `baixar_dados.sh` "na nuvem, o proxy da sessão autentica" refere-se ao ambiente em que os agentes
 trabalharam, não ao Codespaces: no Codespaces, use o secret.
@@ -264,7 +264,7 @@ pesquisador rodou depois, sem ler a fase 0 (`docs/fase-0/como-foi-executada-fase
      reexecutados) e a verificação seguinte achou 3 problemas médios, entre eles um relatório com "APROVADO" enquanto o
      HEAD reprovava.
    - **PR-06:** a verificação achou um problema **alto** (o job treinaria o modelo sem corte em D-2) e outro médio; o
-     programador corrigiu cada um com teste de regressão. Ficam ao portão o Docker não verificado do zero e o incidente do
+     programador corrigiu cada um com teste de regressão. Fica ao portão o incidente do
      volume apagado.
    - Os PRs 01, 02, 03, 05 e 06 estão no `main`; o PR-04 não.
 
