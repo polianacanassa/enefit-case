@@ -19,10 +19,11 @@ informou; os agentes não executaram nem presenciaram o teste, e não há log an
 ## Como isto se liga ao resto do registro
 - Fecha a pendência "Docker do zero não verificado" do PR-06 (`agentes/registro/PR-06/relatorio.md`, itens D e E), em que o
   ambiente dos agentes não tinha daemon do Docker e bloqueava `deb.debian.org`.
-- O erro em euros e as linhas batem com `resultados/baseline_metricas.json` e com `resultados/FORMATO.md` (1.362.340 linhas
-  com previsão do lag de 168 h; 15.202.621 € somados). O MAE do painel (69,97 kWh) é calculado sobre essas 1.362.340 linhas;
-  o 69,99 kWh do JSON e do `DIARIO.md` é sobre as 1.361.832 linhas comuns aos lags de 168 h e 48 h. Não recalculei o 69,97
-  aqui: ele vem do painel, como informado.
+- Os três números batem com `resultados/baseline_metricas.json`: o MAE de 69,97 kWh é `metricas.lag168h.geral[0].mae_kwh`
+  (69,969), o erro em euros de 15.202.621 € é `metricas.lag168h.geral[0].erro_eur_total` e as 1.362.340 linhas são
+  `metricas.lag168h.geral[0].n` (igual a `cobertura.lag168h.n_previstas`). O 69,99 kWh que o `DIARIO.md` trazia antes é
+  `mae_kwh_nas_linhas_comuns.lag168h`, sobre as 1.361.832 linhas comuns aos lags de 168 h e 48 h, e não é o MAE da linha de
+  base. Conferido no JSON versionado; a execução em si, no Codespaces, vem do relato da responsável.
 
 ## Limites
 - O teste cobre o caminho Docker no Codespaces. O caminho sem Docker (`pip install` e `scripts/job.py`) não fez parte dele.

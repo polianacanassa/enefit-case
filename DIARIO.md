@@ -69,10 +69,20 @@ cliente (`is_business`), `product_type` e hora (`docs/fase-0/fase-0.md`; `docs/t
   0.111); o alvo fica em nível, com `installed_capacity` e `eic_count` como atributos (decisão 5, H10). A H18 propõe a
   temperatura prevista como atributo central do consumo residencial, mas isso é "implicação proposta" do resultado: não
   virou decisão de portão, e o passo preditivo da H18 não foi rodado.
-- **Linha de base (PR-03).** O mesmo horário uma semana antes (lag de 168 h) vence as 7 janelas contra o lag de 48 h:
-  MAE de 69,99 contra 90,56 kWh nas linhas comuns (1.361.832). Escolhido em J1–J4 (67,62 contra 88,93) e avaliado fora da
-  escolha em J5–J7 (73,22 contra 92,78). Erro em euros somado das previsões do lag de 168 h: 15.202.621 € em 1.362.340
-  linhas, ou 15.170.424 € sem a hora de 4.000 €/MWh (`resultados/baseline_metricas.json`). Esse é o número a vencer.
+- **Linha de base (PR-03).** O mesmo horário uma semana antes (lag de 168 h) vence as 7 janelas contra o lag de 48 h. Os
+  números de `resultados/baseline_metricas.json`, cada um com o seu campo e a sua base:
+  - **MAE geral da linha de base: 69,97 kWh** (`metricas.lag168h.geral[0].mae_kwh` = 69,969), em J1–J7 e nas 1.362.340
+    linhas com previsão do lag de 168 h. É o número que o painel mostra e o que a verificação do PR-06 conferiu, e a mesma
+    base do erro em euros somado: **15.202.621 €** (`metricas.lag168h.geral[0].erro_eur_total`), ou 15.170.424 € sem a hora
+    de 4.000 €/MWh (`erro_eur_total_sem_pico`).
+  - **MAE fora da escolha do lag: 73,22 kWh** (`mae_kwh_avaliacao.lag168h`, janelas J5–J7), contra 92,78 do lag de 48 h
+    (`mae_kwh_avaliacao.lag48h`). O lag foi escolhido em J1–J4 (67,62 contra 88,93, `mae_kwh_escolha`). O 69,97 inclui as
+    janelas da escolha; por isso o PR-06 (verificação, achado 7) diz que a comparação com o modelo deveria usar só a avaliação.
+  - **69,99 kWh contra 90,56 kWh** (`mae_kwh_nas_linhas_comuns`, 1.361.832 linhas comuns aos dois lags): serve só para
+    comparar os dois lags entre si e não é o MAE da linha de base. Uma versão anterior deste diário o apresentava como
+    "o MAE da linha de base"; foi corrigido.
+  - Para vencer, o modelo deve ser comparado nas mesmas janelas e linhas: contra 73,22 kWh se a comparação for só em J5–J7,
+    ou contra 69,97 kWh e 15.202.621 € se for em J1–J7.
 
 **Evolução e o que se aprendeu.**
 - A H16 foi **refutada** pela letra do critério, mas o efeito de dia claro é grande e foi aproveitado: o portão decidiu
@@ -362,7 +372,7 @@ porque algo mudou depois da etapa que deveria vir depois dele.
 ## Resultado do modelo: pendente
 
 **PENDENTE.** O modelo (PR-04) ainda não foi mergeado. Esta seção será preenchida com `docs/modelo.md` depois do merge,
-com o resultado do modelo contra a linha de base de 69,99 kWh de MAE e 15,2 milhões de euros de erro somado nas janelas
+com o resultado do modelo contra a linha de base de 69,97 kWh de MAE em J1–J7 (73,22 kWh só em J5–J7, fora da escolha do lag) e 15,2 milhões de euros de erro somado nas janelas
 (ver `train.csv`, acima), e com as medições que as decisões deixaram para ele: o efeito da conversão de fuso (decisão 1),
 a H22 com capacidade igual (decisão 11), a base dos graus-dia de 10 °C contra 15 °C (decisão 12) e a truncagem da neve
 com e sem (decisão 15). A seção g de `analises/negocio.md` (erro em euros por hora do dia) também espera o PR-04.
