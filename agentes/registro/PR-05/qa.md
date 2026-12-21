@@ -43,3 +43,23 @@ Nenhum bloqueante.
 2. Baixa: `gerar_analises.py` não valida a presença de maio/2022 e maio/2023 nem do conteúdo dos CSVs; falhas aparecem como `KeyError` ou `AttributeError` do pandas, sem mensagem de domínio.
 3. Baixa: `main` cria `<saida>/figuras` antes de ler os dados, deixando pasta vazia quando a leitura falha.
 4. Observação: a seção final é "g" no texto (a tarefa lista a–f e uma seção final); coerente com a tarefa.
+
+## Repetição do QA após o commit b85ad0c (revisão 3)
+
+Veredito: APROVADO COM RESSALVAS (as mesmas ressalvas baixas do QA anterior, nenhuma nova).
+
+| Item | Resultado |
+|---|---|
+| 1. pytest (`test_pr05_funcional.py`, `test_analises_calculos.py`, `test_analises_numeros.py`) | 77 passaram, 0 falhas |
+| 2. `python -I analises/gerar_analises.py data/extraido <pasta temporária>` | Rodou sem erro; `numeros_calculados.json` idêntico ao versionado (`cmp`); as 6 figuras (a a f) foram geradas |
+| 3. Figuras citadas e dados fora do Git | `analises/negocio.md` cita as 6 figuras existentes em `analises/figuras/`; `git ls-files data` vazio (0 arquivos); sem alterações não commitadas no repositório antes deste registro |
+| 4. Clareza das linhas 7 e 22 de `negocio.md` | Ver abaixo |
+
+Leitura como pessoa de negócio:
+- Linha 22 (dezembro de 2022 cobriu 0,4% do consumo; "menos de 1%" e "0,4%" são coerentes): clara. Diz o que se sabe (a produção quase some no inverno) e, com honestidade, o que não foi medido (qual erro pesa mais em cada estação). Único atrito: "posição de compra e venda" e "H20" são jargão, mas não impedem a compreensão da conclusão.
+- Linha 7 ("Como reproduzir"): clara para quem reproduz, mas é um parágrafo técnico (nomes de arquivos, "arquivo de resultado", códigos H). Não é lida por líder de negócio e deixa explícito que as razões de 1,3 e 1,6 vez da H20 não passam por teste automático, o que é uma ressalva transparente e correta.
+
+Ficou aberto (nenhum bloqueante):
+- Mantêm-se as 4 baixas do QA anterior: jargão residual (custo proxy, desbalanço, mediana, R², códigos H, CET/CEST), falta de validação de domínio em `gerar_analises.py` (erros de pandas em vez de mensagem clara), pasta `figuras` criada antes da leitura dos dados, e a seção final "g" (coerente com a tarefa).
+- Itens abertos da verificação 3 (formas das manchetes b e f, 4% e 17%, não conferidas por teste) não foram refeitos aqui por estarem fora do escopo.
+- Seção "Erro em euros por hora do dia" segue pendente por depender do PR-04, como previsto.
