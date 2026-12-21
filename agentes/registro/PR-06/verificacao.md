@@ -58,3 +58,59 @@ Pontos conferidos sem achado:
 
 ## Incidente durante a verificação
 O `docker volume ls` do daemon local mostrava um volume `enefit-case_dados`, criado às 2026-12-20T23:11:37Z, antes desta verificação. Eu o tomei por resíduo do meu dry-run e o **removi** (`docker volume rm`). Ele continha `extraido/`, provavelmente os dados baixados num teste anterior. Os dados do repositório em `/home/user/enefit-case/data/` não foram tocados. O efeito é que o próximo `docker compose up` neste ambiente vai precisar baixar de novo (cerca de 244 MB, com token). Também removi a imagem de teste que eu construí e parei o `dockerd` que eu subi.
+
+---
+
+## Revisão 1 (delta)
+
+Escopo: só o diff da correção, `git diff 552d8a6..40f6b83` (7 arquivos, +218/−33). HEAD verificado: `40f6b83ec530c791831800f733075841736946ca`. Depois de `git fetch origin`, `origin/claude/amazing-mendel-r5030k` aponta para o mesmo commit. Achados 5 a 10 da rodada anterior: fora do escopo, por decisão do dono. Não li a descrição do PR nem o raciocínio de quem implementou.
+
+Veredito: APROVADO COM RESSALVAS (nenhum achado crítico, alto ou médio; 4 baixos).
+
+### O que rodei
+- `pytest -q -p no:cacheprovider` no checkout: 475 passed, 22 skipped, 3 xfailed (214 s).
+- Testes de regressão contra o código antigo. Extraí `552d8a6` com `git archive` para o scratchpad, troquei só `tests/app/test_job.py` e `tests/test_docker_estatico.py` pelas versões de `40f6b83` e rodei: 16 falham (todos os `test_regressao_*` e os 4 testes antigos que foram adaptados ao contrato novo) e 10 passam. Cada um dos quatro achados tem pelo menos um teste que falha sem a correção.
+- Job de ponta a ponta com os dados reais, sem modelo e com saídas só no scratchpad (`PROCESSADO_DIR` e `RESULTADOS_DIR`): rc=0 em 48 s. Log: tratamento → linha de base → "src/modelo/ ainda não existe". Gerou os 10 parquets e o `contagens.json` do `dados.pipeline` (203 MB) e também `previsoes_baseline.parquet`.
+- Download que falha, simulado numa cópia em `git archive 40f6b83` no scratchpad, com um `curl` falso que sai com 22/401 (nenhuma chamada ao Kaggle). Sem token: `[job] ERRO: o download dos dados falhou e KAGGLE_API_TOKEN não está definido. Defina o token no .env (veja .env.example) ...`, rc=1, sem traceback. Com token: "mesmo com KAGGLE_API_TOKEN definido", rc=1. `DADOS_DIR=/x/y`: erro claro, rc=1.
+- `docker compose config`: o serviço `painel` sai com `pull_policy: never`. Não construí imagem nem subi serviço.
+- `bandit -q scripts/job.py`: 4 baixos, B404/B603/B607. O B603 novo (`job.py:66`) tem argv em lista, sem shell e com `sys.executable`. `pip-audit -r requirements.txt`: "No known vulnerabilities found". Nenhuma dependência nova.
+
+### Os quatro achados
+
+| Achado anterior | Resolvido? | Evidência | Teste de regressão que falha sem a correção |
+|---|---|---|---|
+| 1 (alta): contrato sem corte temporal | Sim | `job.py:85-93`: `ate = ultimo_alvo_disponivel(d)` (D-2, `janelas.py:36`) e `modelo.treinar(str(dados_dir), ate)`. `job.py:116-121`: sem `DIA_D`, o modelo não roda. O corte é calculado pelo job, não pelo modelo. Com o exemplo do README (`DIA_D=2023-05-31`), o treino vai até 2023-05-29. | `test_regressao_1_modelo_treina_so_ate_d_menos_2` (3 datas, incluindo virada de mês e de ano), `test_regressao_1_sem_dia_d_o_modelo_nao_roda`, `..._com_dia_d_o_modelo_roda_depois_da_baseline` e `..._dia_d_invalido_da_erro_claro` |
+| 2 (média): tratamento não executado | Sim | `job.py:62-67`: roda `[sys.executable, "-m", "dados.pipeline", "--entrada", ..., "--saida", ...]` com `PYTHONPATH=RAIZ/src`. Se o código de saída não for 0, o job para antes da linha de base. Executado de verdade com os dados reais (veja acima). A afirmação antiga do log saiu. | `test_regressao_2_o_job_roda_o_pipeline_de_dados_e_nao_so_checa`, `..._o_pipeline_roda_antes_da_baseline` e `..._falha_do_pipeline_para_o_job_com_mensagem` |
+| 3 (baixa): `pull_policy` do painel | Sim | `docker-compose.yml:20`, confirmado por `docker compose config` | `test_regressao_3_painel_nunca_tenta_baixar_a_imagem_do_docker_hub` |
+| 4 (baixa): sem token, traceback | Sim | `job.py:45-55` e `job.py:125-131`: `ErroJob` vira `[job] ERRO: ...` em stderr com código 1. Confirmado na simulação acima. | `test_regressao_4_sem_token_a_mensagem_pede_o_token_e_nao_ha_traceback` e `..._com_token_invalido_a_mensagem_e_outra` |
+
+### Achados do delta
+
+| # | Severidade | Checklist | Arquivo:linha | Descrição | Evidência |
+|---|---|---|---|---|---|
+| R1-1 | baixa | A: vazamento temporal / B: entrada validada | `scripts/job.py:85-88` | `DIA_D` é lido com `pd.Timestamp(dia)`, que aceita mais formatos que o AAAA-MM-DD da mensagem. Data com barras sai no padrão americano: `05/06/2023` vira 6 de maio, não 5 de junho, e o job treina e prevê outro dia sem avisar. `today`/`now` também passam. Não há vazamento, porque o corte acompanha o dia lido, mas o dia previsto pode não ser o que o usuário pediu. | Executado: `rodar_modelo(..., "05/06/2023")` chamou `treinar` com `ate 2023-05-04`. `"today"` deu `ate 2026-12-19`. |
+| R1-2 | baixa | B: sem variável, mensagem clara | `scripts/job.py:86-89` | `DIA_D=NaT` (ou `nat`) não cai no `except ValueError`. `pd.Timestamp("NaT")` devolve NaT sem exceção, e `ultimo_alvo_disponivel` quebra com `AttributeError` e traceback, contra a docstring ("Erros esperados saem como mensagem e código 1, sem traceback"). Falha fechada: o modelo não é chamado, então não há vazamento. | Executado: `rodar_modelo(..., "NaT")` → `AttributeError: 'NaTType' object has no attribute 'normalize'`. |
+| R1-3 | baixa | B: sem variável, mensagem clara | `scripts/job.py:48` | Para dizer "KAGGLE_API_TOKEN não está definido", o job olha só `os.environ`, mas `baixar_dados.sh:23-25` também lê o token do `.env` da raiz. Fora do Docker, com um token inválido no `.env`, a mensagem diz que o token não está definido e manda defini-lo no `.env`, onde ele já está. No Docker o compose injeta o `.env` no ambiente, então o caso não acontece. | Simulado numa cópia com `.env` contendo `KAGGLE_API_TOKEN=invalido`, sem a variável no ambiente: saiu "falhou e KAGGLE_API_TOKEN não está definido". |
+| R1-4 | baixa | A: afirmações / cobertura | `tests/app/test_job.py:112`; `README.md:27` | (a) Os testes de "sem DIA_D" removem a variável (`delenv`), mas o caminho real do compose é `DIA_D=""` (`docker-compose.yml:11`, `${DIA_D:-}`). O código trata os dois casos (`not os.environ.get`, `job.py:118`), mas o string vazio não tem teste. (b) `README.md:27` ainda diz "Quando `src/modelo/` existir, o job também treina e prevê", sem a condição `DIA_D`. A linha 37 corrige, mas as duas frases se contradizem. | Leitura do teste e do README. Para (a), `docker compose config` mostra `DIA_D: ""` no job quando a variável não está definida. |
+
+Sem regressões nos outros pontos pedidos:
+- Vazamento temporal: o corte é D-2 e é calculado fora do modelo. Sem `DIA_D`, o modelo não roda.
+- Caminhos: no Docker, `RAIZ=/app` e `DADOS_DIR=/app/data/extraido`, então a guarda nova de `baixar` (`job.py:43-44`) passa. `data/processado` cai no volume `dados`, do usuário `app`.
+- subprocess: `sys.executable`, argv em lista, sem shell, env herdado com `PYTHONPATH` explícito.
+- Tratamento de erro: só `ErroJob` é capturada em `main`. Qualquer outra exceção (do modelo, de `validar_formato`, `RuntimeError` da linha de base) continua derrubando o job com código diferente de 0. Nada é engolido.
+- Segurança: nenhum segredo no diff, e a mensagem de erro não ecoa o token. `.env` e `data/` seguem ignorados (`git check-ignore`).
+
+### Cobertura do checklist para o delta
+- A, vazamento temporal: verificado (achado 1 resolvido; R1-1 e R1-2 sem vazamento).
+- A, junções, cálculos de métricas e unidades: não aplicável. O delta não mexe em junção, métrica nem conversão.
+- A, vazamento na validação: não aplicável (sem ajuste de validação no delta).
+- A, afirmações sem evidência: docstring de `job.py` contra o comportamento (R1-2), README (R1-4b), log antigo removido.
+- A, tratamentos: o delta só passa a executar o `dados.pipeline` existente, sem tratamento novo.
+- B, segredos, `.gitignore`, mensagem sem variável, subprocess/comandos, dependências, Docker (`pull_policy`), bandit e pip-audit: verificados.
+- B, SQL, API, usuário somente leitura no banco, `.claude/agents/`, GitHub Actions: não aplicáveis. O delta não toca nesses itens.
+- B, caminhos vindos de entrada: `DADOS_DIR`/`PROCESSADO_DIR` vêm do operador, não do usuário do painel. A guarda nova restringe o download ao destino fixo.
+
+### O que não consegui verificar e por quê
+- Build da imagem e `docker compose up` de ponta a ponta com o delta. Não construí nem subi serviços, por causa da regra de somente leitura desta execução. Na rodada anterior, o apt do Dockerfile falhou (deb.debian.org bloqueado). O delta não mexe no Dockerfile.
+- Se um `src/modelo/` real respeita `ate`. O pacote não existe. O job passa o diretório bruto inteiro, e o corte depende de o modelo cumpri-lo. O contrato também não diz se `ate` (meia-noite de D-2) vale para o dia D-2 inteiro ou só até aquele instante.
+- Download real do Kaggle. Simulei com um `curl` falso, sem rede.
