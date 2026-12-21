@@ -112,3 +112,39 @@ Observação fora do delta (não é achado, porque a correção não a introduzi
 - **Linha de uso de IA da correção**: não sei se ela será acrescentada depois, fora do delta. Registrei só a ausência no HEAD (N4).
 - **Manchetes e números de hipótese fora de `NUMEROS`**: conferi à mão os que o achado 5 lista, e eles continuam iguais aos dos resultados (sem mudança no delta). Não há teste que os prenda; ver as mutações.
 - **`pip-audit`** resolveu `requirements.txt` para as versões atuais do índice, sem lockfile, como na verificação anterior.
+
+## Reverificação do commit b85ad0c (revisão 3)
+
+Veredito: APROVADO COM RESSALVAS
+
+Escopo: só `git show b85ad0c` (6 arquivos, +20 −8). Não refiz nada fora desse commit.
+
+Checagens feitas:
+- `pytest tests/test_analises_calculos.py tests/test_analises_numeros.py`: 59 passaram (58 antes, mais `test_valor_recusa_texto_com_mais_de_um_numero`). Suíte inteira, porque o commit muda um resultado de hipótese (H15): 513 passaram, 22 pulados, 3 xfail.
+- Contagem própria em `data/extraido/electricity_prices.csv` (script só com `csv`, rodado com `python -I` de uma pasta do scratchpad): 36 horas com preço ≤ 0, {2022-12: 3, 2023-04: 4, 2023-05: 29} tanto em CET quanto em hora local (+1 h), 26 em fim de semana. Abril e maio de 2023 somam **33**; 31/12/2022 tem 3. A nota nova da H15 ("as 36 horas e os 3 de 31/12/2022 não mudam") confere. A primeira versão do arquivo (e7dae3a) dizia "(32)", como a nota afirma.
+- `valor()` aplicado às 26 entradas de `NUMEROS`: 24 devolvem o mesmo número de antes. `h15_zero_ou_negativo_abr_mai` e `h15_horas_acima_1000` levantam `ValueError`. Nenhuma das duas é lida pelas figuras (`gerar_analises.py:119`, `:129`, `:135`, `:143` usam só entradas com um número), então as figuras não mudam.
+- Mutações (cópia de `analises/`, `src/`, `hipoteses/resultados/`, `pytest.ini` e dos dois testes em `scratchpad/rev3`, uma troca por cópia; o controle sem troca dá 59 passaram). O teste **pega**: `negocio.md` "33 em abril e maio de 2023" → "32"; "cai 56%" → "66%"; `numeros_das_hipoteses.py` "abril e maio de 2023 (33" → "(32"; `"1,95"` → `"2,95"` (2 falhas); `"−5,65"` → `"−6,65"`; H15 "(33;" → "(32;"; e `valor()` com `len(achados) < 1` no lugar de `!= 1`. O teste **não pega** (59 passaram): manchete b "cerca de 4% maior" → "6%"; manchete f "por só 17%" → "27%"; "1,3 vez" → "1,8" (citado à mão, como a linha 7 agora declara); H15 "(33;" → "(331;" e → "(33,5;".
+- `bandit -s B101` em `numeros_das_hipoteses.py`, `gerar_analises.py` e `test_analises_numeros.py`: nenhum achado. `grep` de token, senha, secret, postgres://, api_key e neon no commit: só o cabeçalho `tokens_entrada` do CSV. Nenhum arquivo de `data/` no commit.
+
+### Situação de N1 a N4 e do achado 5
+
+| # | Situação | Arquivo:linha | Evidência |
+|---|---|---|---|
+| N1 | resolvido | analises/negocio.md:22 | A frase "a previsão de produção importa muito mais numa estação do que na outra" saiu. No lugar, o texto diz que a produção "quase some no inverno e chega perto de cobrir o consumo no fim da primavera" (0,4% em dez/22 na mesma linha e 91% em mai/23 na linha 17, ambos do JSON) e que "isso muda o tamanho do que precisa ser previsto". É descritivo e decorre dos dois números. O texto continua dizendo que o peso de cada erro "não foi medido". As duas frases não se contradizem mais. |
+| N2 | resolvido | analises/numeros_das_hipoteses.py:42-51; tests/test_analises_numeros.py:80-82 | `valor()` usa `re.findall` e levanta `ValueError` se não houver exatamente um número. `valor("h15_zero_ou_negativo_abr_mai")` não devolve mais 2023. O teste novo prende o comportamento: a mutação que volta a aceitar mais de um número falha. Efeito colateral sem consequência hoje: `h15_horas_acima_1000` ("Só 2 horas passam de 1.000") também passa a levantar erro, quando antes devolvia 2, que estava certo. Nenhuma figura usa essa entrada, e o docstring explica a regra. |
+| N3 | resolvido | hipoteses/resultados/H15-picos-de-preco-reais.md:21 | A linha agora registra a correção no próprio arquivo: "(33; a primeira versão deste arquivo dizia 32 por um erro de soma, corrigido na revisão do PR-05, e as 36 horas e os 3 de 31/12/2022 não mudam)". Os números da nota conferem com a contagem própria e com `git log` (e7dae3a tinha "(32)"). A nota não traz linguagem causal sobre os dados. Ver N5 para o efeito da troca de "(33)" por "(33;" no teste. |
+| N4 | resolvido, com ressalva (N6) | agentes/registro/uso_ia_execucoes.csv:80 | Há agora a linha do programador: "Correcao dos achados 1 a 12 da verificacao [...] e dos achados baixos N1 a N4 da reverificacao". O commit também acrescentou a linha 79, da reverificação rev. 2 do verificador, que estava faltando no HEAD de então. O conteúdo dela confere com a seção de revisão 2 acima. |
+| 5 | parcialmente resolvido (baixa, residual) | analises/negocio.md:7, :31, :86; analises/gerar_analises.py:6 | Resolvido: a linha 7 não diz mais que o teste confere "cada um" dos números de hipótese do texto. Agora ela diz que os "demais números do texto [...] são citados à mão [...] e não passam por esse teste", e dá o exemplo de 1,3 e 1,6 vez. O docstring de `gerar_analises.py:6` diz o mesmo. Falta: a linha 7 diz que os números de hipótese "que sustentam as manchetes" são conferidos "contra a forma em que aparece neste texto". Só que as formas das manchetes não são conferidas: "cerca de 4% maior" (linha 31, da H18 −4,14%) e "por só 17%" e "o resultado de 17%" (linhas 86 e 92, da H08 17,2%). O teste confere outra ocorrência (linhas 35 e 91). As mutações "4%" → "6%" e "17%" → "27%" passam. |
+
+### Achados novos
+
+| # | Severidade | Checklist | Arquivo:linha | Descrição | Evidência |
+|---|---|---|---|---|---|
+| N5 | baixa | A — afirmações sem evidência (teste enfraquecido) | analises/numeros_das_hipoteses.py:34; tests/test_analises_numeros.py:29 | Para caber na nota nova da H15, o texto registrado de `h15_zero_ou_negativo_abr_mai` passou de "abril e maio de 2023 (33)" para "abril e maio de 2023 (33", e perdeu o delimitador da direita. `test_numero_existe_no_resultado_citado` faz busca simples de substring (`texto in ...`), então um resultado que diga "(331" ou "(33,5" continua passando. Antes, o ")" barrava esses casos. | Mutação em cópia: H15 "(33;" → "(331;" dá 59 passaram, e "(33;" → "(33,5;" também. "(33;" → "(32;" falha, como deve. |
+| N6 | baixa | processo (uso de IA) | agentes/registro/uso_ia_execucoes.csv:80 | A linha do programador tem a data 2026-12-20, mas as correções que ela descreve estão em commits de 2026-12-21: c5060d9, e62cb93 e 863a7e1 às 00:30:14 UTC e b85ad0c às 00:37:48 UTC. A linha também junta numa só as duas rodadas de correção (achados 1 a 12 e N1 a N4), feitas antes e depois da reverificação rev. 2. O `CLAUDE.md` pede uma linha por execução de agente. Se foram duas execuções, falta uma linha. | `git log --format='%h %ad' --date=iso`. Linha 80: `2026-12-20,PR-05,programador (sessao principal),...,"Correcao dos achados 1 a 12 [...] e dos achados baixos N1 a N4 [...]"`. |
+
+### O que não consegui verificar
+- **"por um erro de soma"** (H15:21): o fato está confirmado, a primeira versão dizia 32 e a saída do script da H15 dá 4 + 29. A causa (erro de soma, erro de digitação ou outra) não tem como ser verificada. Ela é coerente com a evidência e não muda nenhum número.
+- **Se a correção de N1 a N4 foi uma execução separada da correção dos achados 1 a 12**: o registro não deixa saber (N6).
+- **Figuras regeneradas**: não rodei `gerar_analises.py` de novo. A mudança em `valor()` não altera nenhum valor lido pelas figuras (as 24 entradas de um número devolvem o mesmo valor de antes, conferido uma a uma), e o commit não toca o código das figuras, só o docstring.
+- **`pip-audit`**: não rodei de novo, porque o commit não mexe em `requirements.txt`.
