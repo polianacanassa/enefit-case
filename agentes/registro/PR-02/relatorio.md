@@ -1,91 +1,121 @@
 # Relatório — PR-02: Leitura e tratamento das bases
 
-Status: REPROVADO PELO PROCESSO
+Status: APROVADO PELO PROCESSO
 Complexidade: alta
-Detalhe da criticidade: alta. O PR define o relógio dos dados (o que existe às 11h de D-1), que é o risco central do case. A verificação inicial (commit fe0bd18) achou vazamento crítico de 1 h do histórico em 294 dias de horário padrão; a revisão 1 corrigiu (6060d97) e a reverificação aprovou com ressalvas. A decisão de truncar em zero a neve e a precipitação prevista (decisão 14) e a divergência da tabela do `CLAUDE.md` seguem para o portão humano.
-Escopo: 22 arquivos / +2623 −1 linhas (`git diff --shortstat origin/main...HEAD`, HEAD 99ae8d3)
-Revisões: 3 (rev.1 após verificação reprovada; rev.2 após reverificação com ressalvas; rev.3 após achado do QA)
+Detalhe da criticidade: alta. O PR define o relógio dos dados (o que existe às 11h de D-1), que é o risco central do case. A verificação inicial (commit fe0bd18) achou vazamento crítico de 1 h do histórico em 294 dias de horário padrão; a revisão 1 corrigiu (6060d97) e as reverificações seguintes aprovaram com ressalvas. A decisão de truncar em zero a neve e a precipitação previstas (decisão 15; era 14 antes da renumeração do merge) e a divergência da tabela do `CLAUDE.md` seguem para o portão humano.
+Escopo: 24 arquivos / +2912 −2 linhas (`git diff --shortstat origin/main...HEAD`, HEAD 53cbc60; base `origin/main` = 4daba38)
+Revisões: 4 (rev.1 após verificação reprovada; rev.2 após reverificação com ressalvas; rev.3 após achado do QA; rev.4 após a primeira auditoria reprovar por ordem, com merge da main (PR-03), renumeração da decisão para 15 e achados R4-2 a R4-7)
 
-Motivo da reprovação (script `scripts/auditar_pr.py PR-02`, base padrão `main`): **Etapas e código na ordem do processo**. O commit 99ae8d3 altera código do PR (`src/dados/tratamento.py:128`, testes e docs) depois da verificação e do QA da rev.3 (commit 92b7044), e nenhuma etapa cobre esse commit. Os demais itens da auditoria passaram. Detalhe em "Achados que pedem atenção humana", item A1.
+Esta é a segunda auditoria, depois da revisão 4. Contexto registrado: o QA da rev.4 rodou em paralelo ao verificador da rev.4b, por pedido do usuário; o achado R4b-1 (baixo) ficou aberto por decisão do usuário.
+
+Resultado do script: `python scripts/auditar_pr.py PR-02` (base padrão `main`) e `python scripts/auditar_pr.py PR-02 --base origin/main` deram APROVADO PELO PROCESSO nas duas execuções, com as 7 checagens OK. O `main` local está em e339810, não em `origin/main` (4daba38); com a base local o diff conta 126 arquivos, e o veredito não muda. Este status não aprova o merge.
 
 ## Etapas
 | Etapa | Veredito | Resumo (1 linha) |
 |---|---|---|
-| Verificação (verificador) | APROVADO COM RESSALVAS (topo de `verificacao.md`, sobre HEAD 97a6490); delta rev.2 APROVADO COM RESSALVAS (até b789180); delta rev.3 APROVADO COM RESSALVAS (até f48605a) | Pipeline reexecutado com contagens iguais; sem vazamento temporal no HEAD verificado; 6 achados baixos (rev.1), 6 baixos (rev.2), 4 baixos (rev.3). Nenhum veredito cobre o HEAD 99ae8d3 |
-| Testes funcionais (qa) | APROVADO (topo de `qa.md`, sobre b789180, rev.2); APROVADO na rev.3 (linha 109 de `qa.md`) | Achado de código da rev.2 (neve acumulada negativa) resolvido na rev.3 pela decisão 14; suíte funcional 128 ok e 3 xfail (PR-01); demais testes 204 ok. Nenhum veredito cobre 99ae8d3 |
-| Auditoria (script) | REPROVADO PELO PROCESSO | Falha em ordem das etapas; OK em arquivos de etapa, vereditos, testes, diff sem `data/` e `.env`, hipóteses aprovadas e linhas de uso de IA |
+| Verificação (verificador) | APROVADO COM RESSALVAS (topo de `verificacao.md`, rev.1 sobre 97a6490); reverificação rev.2 APROVADO COM RESSALVAS (até b789180); delta rev.3 APROVADO COM RESSALVAS (até f48605a); delta rev.4 APROVADO COM RESSALVAS (até 97cffb0); delta rev.4b APROVADO COM RESSALVAS (até 4bcd5f2) | Pipeline reexecutado no scratchpad com saídas idênticas a `data/processado/`; sem vazamento temporal no HEAD verificado (`disponivel_para` igual ao `data_block_id` em 636 dias); bandit e pip-audit sem achados; pytest 458 ok e 3 xfail (PR-01). Aberto: R4b-1 (baixa). Nenhum veredito de verificação cobre o commit 53cbc60, que altera 3 linhas de teste (ver C5) |
+| Testes funcionais (qa) | APROVADO (topo de `qa.md`, rev.2, sobre b789180); APROVADO na rev.3 (`qa.md`, Revisão 3, delta 7569f79..HEAD); APROVADO na rev.4 (`qa.md`, Revisão 4, delta f48605a..HEAD, commit 53cbc60) | Achado de código da rev.2 (neve acumulada negativa) resolvido pela decisão de truncagem na rev.3; rev.4 corrigiu o assert do R4-1 e rodou 7 testes funcionais e 48 unitários/integração (sem a suíte inteira nesta rev.4) |
+| Auditoria (script) | APROVADO PELO PROCESSO (esta rodada, HEAD 53cbc60, base `main` e base `origin/main`) | 7 de 7 checagens OK nas duas bases: arquivos de etapa, vereditos, ordem, testes, diff sem `data/` e `.env`, hipóteses aprovadas, linhas de uso de IA |
 
 ## Achados que pedem atenção humana
 
-Copiados integralmente das etapas e do auditor, sem resumo nem remoção. Cada item traz o arquivo de origem e o estado que o próprio arquivo declara.
+Copiados sem resumo nem remoção. Cada item traz o arquivo de origem e o estado que o próprio arquivo declara. Nenhum achado crítico ou alto está em aberto.
 
-### A. Achados do auditor
+### A. Achados do auditor (esta rodada)
 
-**A1. Ordem das etapas e alteração de código depois da verificação e do QA (reprova o PR).**
-- Commit 99ae8d3 (`PR-02: ajusta textos e um teste após a verificação da rev.3`) altera `src/dados/tratamento.py:128`, `tests/test_dados_tratamento.py`, `docs/tratamento.md` e `hipoteses/decisoes.md:119`. A mensagem diz "Só documentação, um comentário e um teste unitário; nenhuma saída do pipeline muda." Não consegui conferir essa afirmação. A verificação da rev.3 declara "HEAD verificado: `f48605a`" (`agentes/registro/PR-02/verificacao.md:116`), e o QA da rev.3 avaliou `7569f79..HEAD` no estado de então (`agentes/registro/PR-02/qa.md:79`). O commit 99ae8d3 não foi verificado nem testado pelo QA.
-- `agentes/registro/PR-02/verificacao.md` e `agentes/registro/PR-02/qa.md` foram commitados juntos (commit 92b7044), então o script aponta que o qa.md não vem depois do verificacao.md.
-- Consequência pelo processo: o PR volta ao programador. Nova verificação e novo QA sobre o HEAD atual são necessários. Não fiz nenhuma dessas correções.
+**A1. Ordem das etapas (reprovação da auditoria anterior): resolvido no estado atual.**
+- O script aprova a ordem: código do PR em 4bcd5f2 (23:44), verificação em 0ce3ae9 (23:53), QA em 53cbc60 (23:53).
+- O commit 99ae8d3, que motivou a reprovação anterior, entra no delta verificado na rev.4 (`agentes/registro/PR-02/verificacao.md`, Revisão 4, delta f48605a..97cffb0) e no QA da rev.4 (`agentes/registro/PR-02/qa.md`, Revisão 4, delta f48605a..HEAD).
+- Cabe ao humano confirmar que a ordem coberta é a desejada.
 
-**A2. Base do script: `main` local desatualizado.**
-- O `main` local aponta para e339810, e o merge-base com `origin/main` é 8470653. Com a base padrão `main`, o diff conta 110 arquivos e +8197 −1, porque inclui commits de PR-01 e das hipóteses. Com `--base origin/main`, o resultado é 22 arquivos e +2623 −1, e o veredito do script é o mesmo (REPROVADO PELO PROCESSO, mesma falha de ordem).
-- Este relatório usa o escopo de `origin/main...HEAD`. Atualizar o `main` local ou fixar a base em `origin/main` é decisão humana.
+**A2. Base `main` local desatualizada.**
+- `main` local em e339810; `origin/main` em 4daba38 (merge do PR #8, PR-03).
+- Com `main` local: 126 arquivos, +13808 −1. Com `origin/main`: 24 arquivos, +2912 −2. O veredito do script é o mesmo nas duas bases.
+- Atualizar o `main` local ou fixar a base em `origin/main` é decisão humana. Este relatório usa `origin/main`.
 
-**A3. Linha de uso de IA sem execução própria para o commit 99ae8d3.**
-- O commit 99ae8d3 traz co-autoria de Claude Sonnet 5.5, mas `agentes/registro/uso_ia_execucoes.csv` não tem linha de PR-02 posterior à rev.3 (última: verificador da rev.3, delta 7569f79..f48605a). Não sei se é a mesma execução de programador da rev.3 ou uma execução sem registro. A checagem do script é por papel e passou; o CLAUDE.md exige uma linha por execução. Confirmação humana necessária.
+**A3. Linha de uso de IA do commit 99ae8d3: resolvido.**
+- `agentes/registro/uso_ia_execucoes.csv` tem a linha do programador "Ajuste pos-verificacao da revisao 3 (commit 99ae8d3)". A dúvida sobre a execução que fez o merge e as correções de 4bcd5f2 segue em C6.
 
-### B. Achados da verificação (estado atual de `agentes/registro/PR-02/verificacao.md`)
+### B. Achado aberto da verificação mais recente (rev.4b)
 
-**Rev.3 (delta 7569f79..f48605a, veredito APROVADO COM RESSALVAS; sem achado crítico, alto ou médio):**
-- **R3-1 (baixa)**, `docs/tratamento.md:166`; `tests/test_dados_integracao.py:75-98`. O doc diz "Se os dados ou o tratamento mudarem, esse teste falha", mas o teste de evidência não chama `tratar_previsao`: ele refaz o `clip` dentro do próprio teste. Prova a evidência da decisão, não o tratamento. A proteção existe por outros testes.
-- **R3-2 (baixa)**, `tests/test_dados_tratamento.py:134-143`; `docs/tratamento.md:167`. O teste da média por condado só exige `>= 0`, então não distingue truncar antes ou depois da média. Falta caso em que a ordem muda o resultado.
-- **R3-3 (baixa)**, `hipoteses/decisoes.md:119`; `src/dados/tratamento.py:128`. "O histórico não tem nenhum negativo" é literalmente falso: há 424.553 negativos em `temperature` e 674.838 em `dewpoint`. Nas colunas de precipitação e neve, a afirmação é verdadeira.
-- **R3-4 (baixa)**, `hipoteses/decisoes.md:121`. O resultado da H04 (razão 3,97 e ganho de 5,39%) "não é afetado pelo atributo binário" foi medido com a definição do pipeline (`neve.py`), que difere da do script da H04 (`neve.py:14-19`). Inferência plausível, não medida na definição da H04.
-- Não verificado (rev.3): aprovação humana da decisão 14 no portão. `docs/tratamento.md:161-162` diz "O portão escolheu", mas o diff não traz evidência dessa aprovação (assinatura, data, revisor). Cabe ao portão confirmar.
+**R4b-1 (baixa), `docs/tratamento.md:70`. Aberto por decisão do usuário; não bloqueia.**
+- Texto: "Uma medição anterior deste PR deu 294 dias e a verificação independente, 292". Os 294 vieram da primeira verificação independente (fe0bd18) e não de uma medição do código ou da doc do PR. A doc só os adotou depois, na rev.1. E "a verificação independente", no singular, não diz qual das verificações deu 292. A frase não cita fonte, mas também não aponta para um lugar errado (que era o problema do R4-4), e o número válido está certo. Corrigir é opcional e não justifica um novo ciclo.
+- Evidência (rev.4b): `git log -S "294 dias" -- docs agentes/registro/PR-02`: a primeira ocorrência é fe0bd18 (verificação, achado 4: "também não vale nesses 294 dias"). Em `docs/tratamento.md`, o número só aparece a partir de 97a6490 (rev.1, linhas 62-63).
 
-**Rev.2 (delta de0c5cf..b789180, veredito APROVADO COM RESSALVAS; 6 baixas):**
-- **R2-1 (baixa)**, `docs/tratamento.md:47-50`; `src/dados/clima.py:59-62`. A orientação "use só `hora_repetida` = False" vale para junções na mesma hora. Nos lags de 48 h e 168 h do PR-04, linhas do alvo que caem na hora repetida ficam sem par com o filtro e duplicadas sem ele. O doc não avisa. (Declarado tratado em 99ae8d3.)
-- **R2-2 (baixa)**, `docs/tratamento.md:83`; `src/dados/clima.py:6-7`. Aspas atribuem à H03 uma frase que não existe literalmente no documento. (Declarado tratado em 99ae8d3.)
-- **R2-3 (baixa)**, `docs/tratamento.md:84-86`; `src/dados/clima.py:8-9`. Ler a decisão 7 ("sem vizinhos e sem média nacional") como recusa só da média nacional adicional é interpretação de decisão humana do portão, não listada em "Pendências para o portão". (Declarado tratado em 99ae8d3.)
-- **R2-4 (baixa)**, `docs/tratamento.md:154`. "O PR segue duas leituras" e lista três itens. (Declarado tratado em 99ae8d3.)
-- **R2-5 (baixa)**, `docs/tratamento.md:68`. Frase remete a um documento externo sem caminho ("A verificação independente citou 292 dias"). (Declarado tratado em 99ae8d3.)
-- **R2-6 (baixa)**, `src/dados/pipeline.py:29-34`; `docs/tratamento.md:13-14` e `149-150`. `hash_do_codigo` cobre só `src/dados/*.py` (primeiro nível). Saída com outra entrada ou outra versão de pandas/pyarrow/holidays passa no teste. Sem menção de tratamento no commit 99ae8d3.
+### C. Achados da rev.4 e da rev.4b e situação declarada
 
-**Rev.1 (topo de `verificacao.md`, sobre HEAD 97a6490; veredito APROVADO COM RESSALVAS; 6 baixas, sem marca de fechamento individual no arquivo):**
-- **1 (baixa)**, `docs/tratamento.md:62-63`. A contagem "294 dos 637 dias" e "112 estações" da frase sobre `hours_ahead` 22–45 estão erradas: são 292 dias e a tabela por estação. A frase também não cobre a véspera do outono. Commit 3fa7141 declara correção.
-- **2 (baixa)**, `docs/tratamento.md:123-124`. A "prova 2" afirma invariância base a base em 9 dias de junho e num dia de inverno; os testes cobrem só um dia de junho para a invariância base a base, e os 9 dias conferem só máximos.
-- **3 (baixa)**, `tests/test_dados_integracao.py:10-11`. Os testes de integração leem Parquet já gravado em `data/processado/`; nada confere que os artefatos vieram da versão atual do código (hoje o HEAD reproduz as saídas).
-- **4 (baixa)**, `src/dados/clima.py:70`; `src/dados/pipeline.py:49`; `src/dados/tratamento.py:92-93`; `docs/tratamento.md:46-48`. A orientação de filtrar `hora_repetida` não serve para `historico_condado`, que não tem essa coluna; junção sem filtro por `ocorrencia` duplica linhas do alvo no PR-04.
-- **5 (baixa)**, `src/dados/clima.py:3-6`; `docs/tratamento.md:77-78`. O condado 12 recebe a média nacional; a rastreabilidade para a decisão 7 é fraca e as fontes H03 e H04 não são citadas no código.
-- **6 (baixa)**, `src/dados/disponibilidade.py:9-10`, `19-22`; `docs/tratamento.md:61-64`, `114`. Duas leituras divergem da letra da tabela do `CLAUDE.md`: histórico "até D-1 às 10h" lido como rótulo UTC+3, e `hours_ahead` 23–46 no horário padrão (o `CLAUDE.md` diz 22–45). A tabela do `CLAUDE.md` não foi atualizada. Ver item C2.
+| # | Severidade | Arquivo:linha | Situação declarada no registro |
+|---|---|---|---|
+| R4-1 | média | `tests/funcionais/test_pr02_funcional.py:667`, `:506`, `:652` | Fechado pelo QA no commit 53cbc60 (`assert "## 15. Truncar" in dec and "com_neve" in dec`; comentário e nome do teste atualizados). O QA registra que a mutação do título da decisão 15 é detectada. Não verificado pelo verificador (ver C5). |
+| R4-2 | média | `agentes/registro/uso_ia_execucoes.csv` | Aplicada em 4bcd5f2 (linha do programador do merge `97cffb0` e das correções). Dúvida sobre execução única ou dupla: ver C6. |
+| R4-3 | baixa | `docs/tratamento.md:25` | Aplicada (rev.4b): "decisões 2 (H13) e 15; H27". |
+| R4-4 | baixa | `docs/tratamento.md:70` | Aplicada (rev.4b). Atribuição da frase dos 294 dias: ver R4b-1. |
+| R4-5 | baixa | `src/dados/clima.py:6-8` e `:59-61` | Aplicada (rev.4b): aspas removidas das citações, referências a H03 (linhas 9 e 23) e H04 (linha 52) conferidas; aviso dos lags de 48 h e 168 h na docstring de `clima_por_condado`. |
+| R4-6 | baixa | `docs/tratamento.md:169-172` | Aplicada (rev.4b): `docs/tratamento.md:173-175` separa o que a mutação mediu do que não foi medido. |
+| R4-7 | baixa | `tests/test_dados_tratamento.py:143-145` | Aplicada (rev.4b): linhas em branco restauradas (`:145-146`). |
 
-**Achado crítico da verificação inicial (commit fe0bd18, veredito REPROVADO, sobre HEAD 72adc88), copiado para registro:**
-- **Crítica (histórico, vazamento temporal)**, `src/dados/disponibilidade.py:15-16`, `:33-35`, `:64-65`; `src/dados/neve.py:58`; `tests/test_dados_disponibilidade.py:15-16`; `docs/tratamento.md:97`, `:105-109`. O corte do histórico era aplicado sobre a hora local já convertida (`datetime <= D-1 10:00`), enquanto a janela de disponibilidade do arquivo é definida pelo rótulo bruto. No horário padrão, hora local = rótulo − 1 h, então o filtro aceitava o rótulo D-1 11:00, que pelo `data_block_id` só chega no bloco de D+1. Em 294 dos 637 dias, `disponivel_para(D)` devolvia 1 hora por estação (112 linhas) não disponível às 11h de D-1. O atributo de neve herdava o erro (`neve.py:58`). Os testes não pegavam porque eram todos de junho. Estado declarado: corrigido na rev.1 (commit 6060d97, "histórico disponível pelo rótulo (data_block_id)"), reverificado em de0c5cf (aprovado com ressalvas) e confirmado na rev.2 (`disponibilidade.py` inalterado no delta).
-- **Média (hora repetida do outono descartada)**, `src/dados/tratamento.py:68-71`, `:83-84`, `:106-108`, `:117`. As duas cópias da hora repetida eram descartadas (448 linhas do histórico e 896 da previsão), sem decisão de portão que mandasse. Estado declarado: corrigido na rev.1 (commits 0e78902 e b124418); a conciliação do "cerca de 448" foi refeita.
+Texto integral de R4-1 (rev.4, de `agentes/registro/PR-02/verificacao.md`): "A renumeração não chegou ao teste funcional. `assert "## 14." in dec` agora casa com o título da decisão 14 da `main` (H15, picos de preço), não com a truncagem. O teste passa pelo motivo errado: se o título `## 15.` da truncagem sumir, ele continua verde. O comentário da linha 506 ("Revisão 3 (decisão 14)") e o nome `test_r3_e_decisao_14_e_doc_batem_com_os_numeros_medidos` também apontam para o número antigo." Evidência: `hipoteses/decisoes.md:103`: `## 14. H15 confirmada — os picos de preço…`; `:111`: `## 15. Truncar em zero o snowfall…`.
 
-### C. Pendências para o portão humano (declaradas pelo próprio PR e pela verificação)
+### D. Achados das verificações rev.1 a rev.3 sem situação declarada na verificação mais recente
 
-- **C1. Decisão 14 (truncar em zero `snowfall` e `total_precipitation` previstos).** Veja A/R3 acima: a aprovação humana não consta no diff. `docs/tratamento.md:161-162`; `hipoteses/decisoes.md` (seção "Decisões do portão").
-- **C2. Divergência entre o código e a tabela do `CLAUDE.md`.** Histórico por `data_block_id` (rótulo) em vez da hora local das 10h de D-1; `hours_ahead` 23–46 no horário padrão em vez de 22–45; preço e gás "D-1" lidos como publicação em D-2 (a conferir). O `CLAUDE.md` não foi alterado. Fonte: `docs/tratamento.md:152-163` (pendências do portão), `agentes/registro/PR-02/verificacao.md` (achado 6 e "O que não consegui verificar"). Fora do escopo da verificação: se o mercado real publica no horário declarado, e se a convenção de fuso da previsão (EET/EEST e rodada às 23h UTC) é a verdadeira.
-- **C3. Neve acumulada e H04.** O resultado da H04 usado como confirmado na decisão 10 não foi reexecutado com a truncagem (R3-4).
-- **C4. Estado da árvore durante a verificação da rev.3.** `tests/funcionais/test_pr02_funcional.py` tinha modificação não commitada (+166 linhas, testes `test_r3_*`) às 23:02 UTC; 3 desses testes falhavam no repositório real. Depois veio o commit 92b7044 com esses testes. Árvore limpa no momento desta auditoria.
+Os achados abaixo não têm situação declarada nas tabelas da rev.4 e da rev.4b. O registro não diz se foram fechados; ficam listados para conferência humana.
 
-### D. Notas do QA (sem reprovação)
+**Rev.1 (topo de `verificacao.md` antes da rev.2; veredito APROVADO COM RESSALVAS; 6 baixas):**
+- **Achado 1 (baixa)**, `docs/tratamento.md:62-63`. Situação: corrigido na rev.1 (commit 3fa7141); a rev.2 e a rev.4b conferiram a conta (292 dias).
+- **Achado 2 (baixa)**, `docs/tratamento.md:123-124`. Sem situação declarada. Texto: a "prova 2" afirma invariância "base a base, em 9 dias consecutivos de junho **e** num dia de inverno". Os testes não sustentam isso. A invariância base a base roda só em um dia de junho. No inverno ela cobre só o histórico. O teste de 9 dias confere só máximos, não invariância. A função em si está correta: a checagem contra o `data_block_id`, em todos os dias e bases, não achou divergência.
+- **Achado 3 (baixa)**, `tests/test_dados_integracao.py:10-11`. Sem situação declarada. Texto: os testes de integração (528 nulos, 448 linhas, chaves únicas, blocos do histórico) leem os Parquet já gravados em `data/processado/`. O único `skip` é a ausência de `contagens.json`. Nada confere que os artefatos vieram da versão atual do código. Um `data/processado/` antigo passaria sem reexecutar o pipeline. Hoje não há problema (saída reproduzida). No CI, o teste sintético (`tests/test_dados_pipeline_sintetico.py`) cobre o código.
+- **Achado 4 (baixa)**, `src/dados/clima.py:70`; `src/dados/pipeline.py:49`; `src/dados/tratamento.py:92-93`; `docs/tratamento.md:46-48`. Sem situação declarada. Texto: a orientação de filtrar `hora_repetida` não serve para `historico_condado`, que não tem essa coluna. Nessa tabela, a hora repetida do outono tem 2 linhas por condado (`ocorrencia` 1 e 2). Uma junção por (county, datetime) no PR-04 duplica linhas do alvo se não filtrar `ocorrencia`. Exemplo: lag de 48 h do alvo de 01/11/2022 03:00 cai em 30/10/2022 03:00. O doc diz que "o histórico tem `ocorrencia` na chave", mas não diz qual ocorrência usar. Nenhuma junção deste PR duplica linhas. Evidência: 32 linhas com `ocorrencia` = 2 (16 condados × 2 outonos).
+- **Achado 5 (baixa)**, `src/dados/clima.py:3-6`; `docs/tratamento.md:77-78`. Sem situação declarada. Texto: o condado 12 recebe a média nacional das 112 estações. O texto da decisão 7 é "sem vizinhos e sem média nacional". O código lê isso como "sem média nacional como atributo extra" e não cita a fonte da regra do condado 12. A regra é rastreável, mas as fontes H03 e H04 não são citadas no código.
+- **Achado 6 (baixa)**, `src/dados/disponibilidade.py:9-10`, `19-22`; `docs/tratamento.md:61-64`, `114`. Situação: ligado ao item C2 (divergência com o `CLAUDE.md`). Texto: duas leituras divergem da letra da tabela do `CLAUDE.md`, e a tabela não foi atualizada. (a) No histórico, "até D-1 às 10h" foi lido como rótulo UTC+3, ou seja, 09h local no horário padrão. (b) Na previsão, a seleção é pela data de `forecast_datetime`, o que dá `hours_ahead` 23–46 no horário padrão. O `CLAUDE.md` diz 22–45. As duas leituras são as corretas segundo o `data_block_id` e não vazam. Mas o próprio doc deixa a confirmação para o portão.
 
-- Rev.2 (b789180): **achado de código**, `test_neve_acumulada_nao_e_negativa` falhou (180 condado-dias com neve acumulada entre −0,0019 e 0 cm, por `snowfall` previsto com ruído negativo). Resolvido na rev.3 pela decisão 14. Sem nova falha no QA da rev.3.
+**Rev.2 (delta de0c5cf..b789180; 6 baixas):**
+- **R2-1 (baixa)**, `docs/tratamento.md:47-50`; `src/dados/clima.py:59-62`. Situação: parcial. Aviso dos lags no doc aplicado (rev.4); docstring corrigida em rev.4b (R4-5). Texto: a orientação "use só `hora_repetida` = False" vale para junções na mesma hora. Nos lags de 48 h e 168 h do PR-04, linhas do alvo cujo lag cai na hora repetida ficam sem par com o filtro e duplicadas sem ele. Evidência: 264 linhas por lag (126 + 138).
+- **R2-2 (baixa)**, `docs/tratamento.md:83`; `src/dados/clima.py:6-7`. Situação: parcial; doc aplicada (rev.4), código corrigido em rev.4b (R4-5). Texto original: aspas atribuíam à H03 frase que não existe literalmente.
+- **R2-3 (baixa)**, `docs/tratamento.md:84-86`; `src/dados/clima.py:8-9`. Situação: aplicada em `docs/tratamento.md:188-189` (pendência 4), segundo a rev.4. Texto: ler a decisão 7 como recusa só da média nacional adicional é interpretação de decisão humana do portão, não listada em "Pendências para o portão".
+- **R2-4 (baixa)**: aplicada (`docs/tratamento.md:178`, "três leituras").
+- **R2-5 (baixa)**: aplicada, com referência imprecisa (`docs/tratamento.md:70`, ver R4-4 e R4b-1).
+- **R2-6 (baixa)**, `src/dados/pipeline.py:29-34`; `docs/tratamento.md:13-14` e `149-150`. **Sem situação declarada.** Texto: `hash_do_codigo` cobre só `src/dados/*.py` (nome e bytes, primeiro nível). Uma saída gerada com o mesmo código a partir de outra entrada ou com outra versão de pandas/pyarrow/holidays passa no teste. Evidência: `pipeline.py:32` usa `glob("*.py")`; subpacotes não entram no hash (hoje não existem, então o efeito prático é nulo).
+
+**Rev.3 (delta 7569f79..f48605a; 4 baixas):**
+- **R3-1 (baixa)**, `docs/tratamento.md:166`; `tests/test_dados_integracao.py:75-98`: aplicada (`docs/tratamento.md:166-172`, rev.4).
+- **R3-2 (baixa)**, `tests/test_dados_tratamento.py:134-143`; `docs/tratamento.md:167`: aplicada e confirmada por mutação (rev.4).
+- **R3-3 (baixa)**, `hipoteses/decisoes.md:119`; `src/dados/tratamento.py:128`: aplicada (rev.4; `hipoteses/decisoes.md:125`).
+- **R3-4 (baixa)**, `hipoteses/decisoes.md:121`: aplicada (rev.4; `hipoteses/decisoes.md:127`, "é uma inferência, que o PR-04 confirma").
+
+**Achado crítico da verificação inicial (commit fe0bd18, veredito REPROVADO, sobre HEAD 72adc88), mantido como registro:**
+- **Crítica (histórico, vazamento temporal)**, `src/dados/disponibilidade.py:15-16`, `:33-35`, `:64-65`; `src/dados/neve.py:58`; `tests/test_dados_disponibilidade.py:15-16`; `docs/tratamento.md:97`, `:105-109`. O corte do histórico era aplicado sobre a hora local já convertida (`datetime <= D-1 10:00`), enquanto a janela de disponibilidade do arquivo é definida pelo rótulo bruto. No horário padrão, hora local = rótulo − 1 h, então o filtro aceitava o rótulo D-1 11:00, que pelo `data_block_id` só chega no bloco de D+1. Em 294 dos 637 dias, `disponivel_para(D)` devolvia 1 hora por estação (112 linhas) não disponível às 11h de D-1. O atributo de neve herdava o erro (`neve.py:58`). Estado declarado: corrigido na rev.1 (commit 6060d97), reverificado em de0c5cf e confirmado na rev.2 e na rev.4b (`disponibilidade.py` sem mudança de regra; 0 divergências contra o `data_block_id` em 636 dias).
+- **Média (hora repetida do outono descartada)**, `src/dados/tratamento.py:68-71`, `:83-84`, `:106-108`, `:117`. As duas cópias da hora repetida eram descartadas (448 linhas do histórico e 896 da previsão), sem decisão de portão que mandasse. Estado declarado: corrigido na rev.1 (commits 0e78902 e b124418).
+
+### E. Pendências para o portão humano
+
+- **C1. Decisão de truncagem (15; era 14 antes da renumeração do merge 97cffb0).** Truncar em zero `snowfall` e `total_precipitation` previstos. A aprovação humana não consta no diff (quem aprovou, quando). `docs/tratamento.md:161-162` diz "O portão escolheu"; `hipoteses/decisoes.md:111`. Cabe ao portão confirmar.
+- **C2. Divergência entre o código e a tabela do `CLAUDE.md`.** Histórico por `data_block_id` (rótulo) em vez da hora local das 10h de D-1; `hours_ahead` 23–46 no horário padrão em vez de 22–45; preço e gás "D-1" lidos como publicação em D-2 (a conferir). O `CLAUDE.md` não foi alterado. Fonte: `docs/tratamento.md` (pendências do portão), `agentes/registro/PR-02/verificacao.md` (achado 6 da rev.1 e "O que não consegui verificar"). Fora do escopo das verificações: se o mercado real publica no horário declarado, e se a convenção de fuso da previsão (EET/EEST e rodada às 23h UTC) é a verdadeira.
+- **C3. Neve acumulada e H04.** O resultado da H04 usado na decisão 10 não foi reexecutado com a truncagem (rev.3, R3-4). A verificação rev.3 declara que a afirmação é inferência; a rev.4 aplicou a redação "é uma inferência, que o PR-04 confirma".
+- **C4. Estado da árvore de trabalho (histórico).** Na rev.3, `tests/funcionais/test_pr02_funcional.py` tinha modificação não commitada às 23:02 UTC. Foi commitada em 92b7044. Árvore limpa no momento desta auditoria (`git status` vazio).
+- **C5. Alteração do QA depois da verificação rev.4b (novo nesta auditoria).** O commit 53cbc60 altera `tests/funcionais/test_pr02_funcional.py` (3 linhas: `:667`, `:506`, `:652`), depois da verificação 4b (0ce3ae9). O verificador 4b declarou que não verificou essa alteração (`verificacao.md`, Revisão 4b, "O que não consegui verificar"): a alteração estava não commitada no momento da verificação. O script aceita a ordem (testes do QA até o commit do `qa.md`), mas nenhum verificador revisou a mudança.
+- **C6. Uso de IA: execução única ou dupla (novo nesta auditoria).** O verificador 4b registrou que o merge `97cffb0` e as correções de `4bcd5f2` têm uma só linha de programador no `uso_ia_execucoes.csv`. Os commits trazem o mesmo `Claude-Session`, compatível com uma execução só, mas o diff não prova isso. Se tiverem sido duas execuções, falta uma linha. Não confirmado.
+- **C7. Escopo do QA da rev.4 (observação de processo).** O QA da rev.4 rodou só no delta (f48605a..HEAD), em paralelo ao verificador 4b, por pedido do usuário. Não rodou a suíte inteira nesta rev.4; o verificador 4b registrou 458 passam e 3 xfail (PR-01).
+
+### F. Notas do QA (sem reprovação)
+
+- Rev.2 (b789180): achado de código, `test_neve_acumulada_nao_e_negativa` falhou (180 condado-dias com neve acumulada entre −0,0019 e 0 cm, por `snowfall` previsto com ruído negativo). Resolvido na rev.3 pela truncagem (decisão 15). Sem nova falha no QA da rev.3 e da rev.4.
 - Pico de ~3,8 GB de memória no pipeline sobre a previsão (3,4 M de linhas); pode pesar em CI pequeno.
-- Pendências de leitura do `CLAUDE.md` (histórico por `data_block_id`, `hours_ahead` 22–45 vs 23–46, preço do dia D-1) seguem para o portão, como o próprio doc declara (ver C2).
-- Rev.3: "sem novos achados"; a truncagem tem viés positivo pequeno por construção, já registrado na decisão 14.
+- A truncagem tem viés positivo pequeno por construção (média das truncadas ≥ média das brutas), já registrado na decisão 15.
+- Pendências de leitura do `CLAUDE.md` (histórico por `data_block_id`, `hours_ahead` 22–45 vs 23–46, preço do dia D-1) seguem para o portão (C2).
+- Rev.4 do QA: nenhum achado novo.
 
-### E. Divergências entre a descrição do programador e os registros
+### G. Divergências entre a descrição do programador e os registros
 
-- A descrição (abaixo) foi escrita para a rev.1. Não reflete as rev.2 e rev.3 (decisão 14, `hora_repetida` nas tabelas por condado, testes funcionais, verificação da rev.3).
-- "Testes: 271 passed, 3 xfailed": número da rev.1. Na rev.3 a verificação registra 324 passam e 3 xfail (PR-01), sem contar a falha de ambiente em cópia sem git.
-- "a faixa `hours_ahead` 22–45 do CLAUDE.md não vale em 294 dias": a verificação corrige para 292 dias de horário padrão (achado 1, rev.1; medição na rev.2).
-- "Riscos conhecidos" e "Notas para próximas tarefas" não citam a decisão 14 nem o commit 99ae8d3.
+A descrição abaixo foi escrita para a revisão 1 e não foi reescrita. Divergências verificadas:
+- Não reflete as revisões 2, 3 e 4 (`hora_repetida` nas tabelas por condado, testes funcionais, decisão de truncagem da neve e da precipitação previstas, merge com a main, verificação da rev.3 e da rev.4).
+- "Testes: 271 passed, 3 xfailed" é o número da rev.1. A rev.4b registra 458 passam e 3 xfail (PR-01).
+- "A faixa `hours_ahead` 22–45 do CLAUDE.md não vale em 294 dias" é o número da rev.1. A verificação corrige para 292 dias de horário padrão (achado 1 da rev.1; conferido nas rev.2 e rev.4b).
+- "Ressalvas das verificações" traz como decisão pendente truncar a neve negativa "ou documentar"; a decisão foi tomada (decisão 15, rev.3). Essa pendência não aparece como resolvida na descrição.
+- "Riscos conhecidos" e "Notas para próximas tarefas" não citam a decisão de truncagem da neve e da precipitação nem o commit 99ae8d3.
 
 ## Descrição do programador
 
-Colada sem alteração de `/tmp/claude-0/s/444924167062/scratchpad/pr2.md`. Não foi reescrita. Ver a seção E acima sobre o que está desatualizado.
+Colada sem alteração de `/tmp/claude-0/s/444924167062/scratchpad/pr2.md` (versão da revisão 1; ver seção G). Não foi reescrita.
 
 ## Objetivo
 PR-02: leitura e tratamento das bases aplicando `hipoteses/decisoes.md`, com Parquet em `data/processado/` (fora do Git) e a função que devolve só o que existe às 11h de D-1. Tarefa em `agentes/registro/PR-02/tarefa.md`.
@@ -137,4 +167,8 @@ Nenhum código da comunidade. Reaproveita `src/enefit/tratamento_precos.py` do P
 https://claude.ai/code/session_01Afg292ukjjd5GpitfLx4qj
 
 ## Uso de IA
-Ver a linha consolidada em `agentes/registro/uso_ia.csv` (PR-02) e as linhas de execução em `agentes/registro/uso_ia_execucoes.csv`. Todo o uso de tokens e de custo do PR-02 é estimado ou não medido; `pct_*` e `usd_*` ficam vazios.
+Linha consolidada em `agentes/registro/uso_ia.csv` (PR-02):
+
+PR-02,PR-02,APROVADO PELO PROCESSO,alta,"alta: define o relogio dos dados (vazamento temporal). A verificacao inicial achou vazamento critico de 1 h do historico em 294 dias, corrigido na revisao 1",24,2914,4,,,,,,,,,"Segunda auditoria, depois da revisao 4 (HEAD 53cbc60). Script scripts/auditar_pr.py PR-02: APROVADO PELO PROCESSO com a base padrao main e com --base origin/main (7 checagens OK nas duas). Base main local desatualizada (e339810; origin/main 4daba38): com ela o diff conta 126 arquivos e +13808 -1; com origin/main, 24 arquivos e +2912 -2 (valores registrados). Revisoes = 4 (rev.1 a rev.4). Consolidado de uso_ia_execucoes.csv (frente PR-02): programador 6 execucoes (inicial, revisoes 1 a 4, ajuste 99ae8d3), verificador 6 (inicial, reverificacao, deltas rev.2, rev.3, rev.4 e rev.4b), qa 3 (rev.2, rev.3, rev.4), auditor 2 (auditoria anterior, reprovada por ordem; esta). Tokens e usd nao medidos em nenhuma execucao: fonte estimado, pct_* e usd_* vazios. Duvida aberta: se o merge 97cffb0 e as correcoes 4bcd5f2 foram uma execucao so (uma linha de programador). Aberto: R4b-1 (baixa). Descricao do PR colada e divergente da rev.4 (ver relatorio)."
+
+Linhas de execução em `agentes/registro/uso_ia_execucoes.csv` (frente PR-02). Todo o uso de tokens e de custo do PR-02 é estimado ou não medido; `pct_*` e `usd_*` ficam vazios.
