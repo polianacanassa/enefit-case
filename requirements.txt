@@ -1,3 +1,7 @@
-pandas>=2.2
-pytest>=8
+# O pandas 3.0.5 foi o testado; o teto evita uma major nova sem revisão.
+pandas>=2.2,<4
+numpy>=1.26
 pyarrow>=15
+# Versão registrada no tratamento de feriados (decisão 9 de hipoteses/decisoes.md).
+holidays==0.111
+pytest>=8
