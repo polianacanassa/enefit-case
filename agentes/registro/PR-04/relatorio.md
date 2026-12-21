@@ -107,6 +107,12 @@ Lista integral. Os itens A-n são do auditor; os demais são copiados dos regist
 
 Pendências registradas pela verificação (não reprovam): ver `agentes/evolucao-processo.md` e a seção 6 de `docs/modelo.md`.
 
+## Portão do merge — exceção registrada
+
+- Checagem de ordem reprovada por efeito do rebase (commits com o mesmo carimbo de tempo), limitação conhecida do auditor, registrada em `agentes/evolucao-processo.md`. Ordem real: verificação, correção, reverificação, QA, auditor, rebase. O commit que removeu a linha duplicada do `requirements.txt` é posterior ao QA e não altera código.
+- Checagem de testes: as 4 falhas são de `tests/funcionais/test_pr05_funcional.py` (PR-05), por `matplotlib` ausente no ambiente. `tests/modelo` passou (`pytest -q --ignore=tests/funcionais`). As falhas foram vistas na rodada anterior ao `pip install -r requirements.txt`; a nova rodada do auditor foi interrompida e não foi concluída, então o resultado do auditor depois da instalação não está registrado.
+- Merge autorizado pela responsável no portão, com essa exceção.
+
 ## Descrição do programador
 Colada da descrição do PR #11 (`gh api repos/polianacanassa/enefit-case/pulls/11 --jq .body`), sem alteração. Divergências com os registros: ver A-4.
 
