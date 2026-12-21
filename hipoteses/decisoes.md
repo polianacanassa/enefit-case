@@ -131,3 +131,21 @@ Estas decisões são da revisão humana no portão. As mudanças de código que 
 - É um tratamento por analogia com a H13 (ruído numérico minúsculo, truncar não distorce o sinal); não é uma hipótese confirmada.
 - A H04 foi medida sem a truncagem. O PR-04 deve rodar o modelo de inverno com e sem ela, como faz com a conversão de fuso.
 - A média por condado de valores truncados tem viés positivo de ordem 1e-3 cm.
+
+# Decisões do portão — PR-04
+
+## 16. H01: correção de fuso do histórico mantida por prazo, apesar do resultado do inverno
+
+**Resultado que motivou** (`docs/modelo.md`, seção 5): na comparação com e sem a correção, a correção piora o inverno, a única estação em que ela muda as horas, em 0,275 kWh de MAE (33,372 contra 33,097; intervalo de 95% por dia de +0,09 a +0,45, que não inclui zero). Trocar a semente no inverno muda o MAE em 0,005 kWh. No total (426 dias) a diferença é +0,11 kWh (intervalo de −0,03 a +0,25) e em euros 0,03%: inconclusiva.
+
+**Opções:** A. manter a decisão 1; B. desligar a correção no modelo; C. manter e revisar com mais sementes.
+
+**Decisão:** manter a correção (decisão 1 inalterada) **por prazo**. A revisão (várias sementes, hora de cada atributo `hist_*`, efeito no inverno) fica nas pendências de `agentes/evolucao-processo.md`.
+
+**Ressalvas:** uma só semente por variante; o modelo usa o clima medido só com 48 h de defasagem (0,2% do ganho); a explicação de por que a correção não ajuda aqui não foi testada. A atualização acima da decisão 1 ("o impacto no erro do modelo será medido no PR-04") está cumprida por este registro.
+
+## 17. Decisão 15 (truncagem de neve) dispensada por prazo; decisão 11 continua aberta
+
+**Decisão 15:** a exigência de rodar o modelo de inverno com e sem a truncagem de `snowfall` e `total_precipitation` previstos foi **dispensada por prazo** no PR-04. A truncagem continua aplicada; o efeito no modelo não foi medido (inferido como desprezível: `com_neve` não muda e a neve responde por 0,1% do ganho).
+
+**Decisão 11:** a escolha entre modelo único e modelos separados (H22) **continua aberta**. O PR-04 usa modelo único porque a tarefa deixou os separados fora do escopo, sem resolver a decisão.

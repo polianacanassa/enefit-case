@@ -5,8 +5,9 @@ Um LightGBM único prevê, hora a hora, o consumo e a produção de cada segment
 Ele é comparado com a linha de base do PR-03 (lag de 168 h) nas mesmas janelas, em kWh e em euros.
 
 Resumo: **o modelo supera a linha de base em MAE em todas as janelas, nas duas séries e nas quatro estações do ano**
-(49,28 contra 69,97 kWh, −29,6%) e reduz o erro em euros em 28,2%. A correção de fuso do histórico (H01) **não melhora**
-o modelo (a diferença está abaixo do ruído da semente); detalhes na seção 5.
+(49,28 contra 69,97 kWh, −29,6%) e reduz o erro em euros em 28,2%. Sobre a correção de fuso do histórico (H01): **no inverno,
+a única estação em que ela muda as horas, ela piora o MAE em 0,275 kWh (intervalo de 95% de +0,09 a +0,45, que não inclui
+zero); no total, o resultado é inconclusivo**. A correção fica mantida por prazo; detalhes na seção 5.
 
 ## 1. Como rodar
 
@@ -34,8 +35,9 @@ prever("2022-11-15")                            # formato de previsoes_baseline.
 
 `treinar(dados_dir, ate)` exige `ate` (não existe "treinar com tudo") e descarta o alvo de `ate`+1 em diante antes de
 montar qualquer atributo. `prever(D)` recusa um modelo com `ate` > D-2 (`ValueError`) e recorta as bases com
-`dados.disponibilidade.disponivel_para` antes de montar os atributos. O `real_kwh`, o `erro_kwh` e o erro em euros vêm
-preenchidos quando o alvo de D existe nas bases (avaliação) e ficam nulos caso contrário.
+`dados.disponibilidade.disponivel_para` antes de montar os atributos. A grade é a foto de clientes de D-2 (segmentos × consumo e produção × horas de D). O `real_kwh`, o `erro_kwh` e o erro em euros vêm
+preenchidos quando o alvo de D existe nas bases (avaliação). Sem o alvo de D (produção), `real_kwh` e `erro_kwh` ficam nulos,
+juntos, e `validacao.formato.validar_formato` aceita nulos só nesses dois campos e só nessa situação (`previsto_kwh` nunca é nulo).
 
 ## 2. Atributos e o relógio dos dados
 
@@ -64,7 +66,10 @@ O preço do mercado do dia seguinte **não é atributo**, nem o preço do gás: 
   (controle).
 - `test_avaliacao_em_janelas_e_igual_a_treinar_e_prever_dia_a_dia`: o caminho em massa da avaliação (um treino por
   janela) dá a mesma previsão que `treinar(ate=D-2)` + `prever(D)`.
-- `test_a_grade_do_dia_cobre_todas_as_linhas_do_alvo`: os segmentos da foto de D-2 cobrem todas as linhas do alvo de D.
+- `test_a_grade_e_a_foto_de_d_menos_2_e_so_deixa_de_fora_segmentos_novos` e `test_grade_so_tem_os_segmentos_da_foto_de_d_menos_2`:
+  a grade de `prever(D)` é a foto de clientes de D-2 (não a união das fotos anteriores); só ficam sem previsão as linhas do alvo de
+  segmentos que não estão nessa foto (segmentos novos).
+- `test_prever_dia_sem_alvo_devolve_nulos_em_real_e_erro_e_o_formato_aceita` e `test_prever_dia_com_alvo_nao_tem_nulo_em_real_nem_erro`: os dois casos de `prever(D)`.
 
 ## 3. Treino e validação
 
@@ -142,24 +147,32 @@ este PR não mediu separadamente.
 Mesmo modelo, mesmas janelas, mesma semente; muda só o horário do clima medido (atributos `hist_*`): com a decisão 1
 (rótulo UTC+3 convertido para a hora local) contra o rótulo usado como se fosse hora local.
 
-| | MAE (kWh) | Erro total (€) | MAE no inverno |
+| | MAE geral (kWh) | Erro total (€) | MAE no inverno (kWh) |
 |---|---:|---:|---:|
-| Com correção (decisão 1) | 49,18 | 10.933.486 | 33,37 |
-| Sem correção | 49,08 | 10.930.706 | 33,10 |
+| Com correção (decisão 1) | 49,18 | 10.933.486 | 33,372 |
+| Sem correção | 49,08 | 10.930.706 | 33,097 |
 
 (Aqui as 1.367.540 linhas de todas as janelas, não só as da linha de base.)
 
-- A diferença de MAE por dia (com − sem) é +0,11 kWh (IC 95% de −0,03 a +0,25, 426 dias): **não há ganho com a
-  correção**. Só no inverno, onde ela desloca as horas, a diferença é +0,28 kWh (IC 95% de +0,09 a +0,45, 90 dias), ou seja,
-  a correção é pior por uma margem pequena. Em euros a diferença é de 0,03%.
-- **Ruído da semente:** trocar a semente (42 → 43) com a correção ligada muda o MAE em 0,72 kWh (48,46 contra 49,18; IC
-  95% de +0,52 a +0,94). Isso é maior que qualquer diferença da H01. Portanto o resultado é: sem efeito mensurável da
-  correção neste modelo, e o que existe (cerca de 0,1 a 0,3 kWh) está abaixo do ruído do próprio ajuste.
-- **Como ler:** a evidência da H01 era a correlação do clima medido da mesma hora com a produção (ganho de 0,05 a 0,06 no
-  inverno). O modelo do dia seguinte só pode usar o clima medido de 48 h antes, que traz pouca informação além da
-  previsão do próprio dia D; o ganho de 0,2% de importância dos `hist_*` mostra isso. A explicação é plausível, mas não foi
-  testada aqui. Esta comparação **não refuta a decisão 1**: ela mostra que, para este modelo, a decisão é neutra. Manter a
-  correção custa pouco e preserva o alinhamento correto se algum uso futuro precisar da hora do clima medido.
+**Conclusão, pelos números do inverno.** O inverno é a única estação em que a correção desloca as horas do histórico
+(no verão o rótulo e a hora local coincidem), então é onde a comparação tem informação.
+
+- **Inverno: a correção piora o modelo, por uma margem pequena e mensurável.** O MAE com correção é 0,275 kWh maior
+  (33,372 contra 33,097). A diferença por dia (90 dias de inverno) tem intervalo de 95% por bootstrap de +0,09 a +0,45
+  kWh, que **não inclui zero**. Como régua de ruído, trocar a semente (42 → 43) no inverno muda o MAE em apenas 0,005 kWh
+  (33,372 contra 33,367): a diferença da H01 no inverno é cerca de 55 vezes maior que a variação por semente nessa estação.
+- **No total, a comparação é inconclusiva.** A diferença por dia (com − sem) em 426 dias é +0,11 kWh, com intervalo de 95%
+  de −0,03 a +0,25, que inclui zero; em euros, 0,03%. O ruído da semente medido no total (0,72 kWh; 48,46 contra 49,18)
+  vem sobretudo da primavera e do verão e **não vale como régua para o inverno**, então não dá para dizer que a diferença
+  geral está "abaixo do ruído" e usar isso para descartar o resultado do inverno.
+- **O que isto não diz:** o modelo só usa o clima medido de 48 h antes (os `hist_*` somam 0,2% do ganho), e a evidência da
+  H01 era a correlação do clima medido da mesma hora com a produção (ganho de 0,05 a 0,06 no inverno). Por que a correção
+  não ajudaria aqui é uma hipótese não testada: o modelo pode usar o `hist_*` de forma que a hora local atrapalha. Uma só
+  semente por variante também limita a conclusão.
+
+**Decisão (portão):** a correção de fuso do histórico **fica mantida por prazo**, apesar do resultado do inverno. A
+revisão da decisão 1 (rodar várias sementes, olhar a hora de cada `hist_*` e decidir se a correção segue) está nas
+pendências de `agentes/evolucao-processo.md` e em `hipoteses/decisoes.md` (decisão 16).
 
 ### Só se sobrar tempo: graus-dia com base 10 °C contra 15 °C
 
@@ -169,15 +182,42 @@ sustenta trocar a base nem confirma a vantagem da 15.
 
 ## 6. Limites e pendências
 
-- **Uma só semente por variante.** O ruído medido (0,72 kWh) vale como régua para comparar variantes; um estudo mais
-  firme pediria várias sementes por variante (≈14 min cada).
-- **Decisão 15 (neve prevista truncada):** a decisão pede rodar o modelo de inverno com e sem a truncagem. Não fiz: exigiria
-  reprocessar a previsão sem a truncagem. O `com_neve` não muda com ela (PR-02) e a neve responde por 0,1% do ganho, então o
-  efeito esperado no modelo é desprezível, mas isso é inferência, não medida.
-- **Modelo único.** Modelos separados (H22) e pesos por preço (H23) ficam fora do escopo.
+Decisões de prazo (portão):
+- **Decisão 15 (truncagem da neve e da precipitação previstas) dispensada por prazo.** Ela pede rodar o modelo de inverno
+  com e sem a truncagem; isso não foi feito (exigiria reprocessar a previsão sem a truncagem). O `com_neve` não muda com ela
+  (PR-02) e a neve responde por 0,1% do ganho, então o efeito esperado no modelo é desprezível, mas é inferência, não
+  medida. A truncagem também afeta `prev_snowfall` e `prev_total_precipitation`, que não passam pela neve acumulada.
+- **Decisão 11 (modelo único contra modelos separados, H22) continua aberta.** Este PR usa modelo único porque a tarefa
+  deixou os separados fora do escopo, mas a decisão 11 pedia decidir isso no PR-04 com capacidade igual; não foi decidido.
+- **Decisão 1 (correção de fuso, H01) mantida por prazo**, com o resultado do inverno a favor de não corrigir (seção 5).
+  Revisão nas pendências de `agentes/evolucao-processo.md`.
+
+Pendências dos achados baixos da verificação (`agentes/registro/PR-04/verificacao.md`), sem correção neste PR:
+- **Grau-dia base 10 contra 15 °C (achado 5):** a sensibilidade da H24 foi feita em fev–mai/2023, período que está dentro de
+  J6–J7 desta comparação, então a comparação não é fora da amostra. "No sentido da decisão 12" vale só no total: nas estações
+  frias a base 10 tem MAE menor (inverno 33,313 contra 33,372; outono 38,258 contra 38,296). O ruído de 0,72 kWh é do total, não
+  de cada estação. A conclusão segue "inconclusiva".
+- **Hora repetida do outono (achado 6):** o comentário em `atributos.py` diz que fica a primeira ocorrência, mas o filtro
+  `~hora_repetida` descarta as duas (as agregações diárias previstas desses dias usam 23 h; `hist_*_lag48h` fica nulo às 03h dois
+  dias depois). Efeito pequeno; corrigir o comentário ou o filtro.
+- **Descrição do teste com dados reais (achado 7):** `test_atributos_reais_nao_mudam_quando_o_futuro_muda` só envenena o alvo;
+  nas outras bases ele compara as bases completas com o recorte de `disponivel_para`. O envenenamento de todas as bases está só
+  no teste sintético. A frase da seção 2 que lista tudo o que o teste troca por lixo vale para o teste sintético.
+- **Testes de aceite leem o JSON (achado 10):** "supera a linha de base" e "erro em euros documentado" leem
+  `modelo_metricas.json`; uma regressão no código só aparece quando o JSON é regerado.
+- **Estado global e validação em `prever` (achado 11):** `prever(D)` sem argumentos usa o último modelo do módulo (`_ULTIMO`) e
+  não valida tipo nem intervalo de `D`. Resolver no PR-06, antes de expor numa API.
+- **Versão do LightGBM (achado 9):** a dependência ficou fixada em `lightgbm==4.7.0`, porque a reprodutibilidade bit a bit só
+  vale para ela.
+
+Limites do estudo:
+- **Uma só semente por variante.** A diferença entre sementes (0,72 kWh no total) varia por estação (no inverno, 0,005 kWh;
+  na primavera, 1,40); um estudo firme pediria várias sementes por variante (≈14 min cada).
+- **Modelo único.** Pesos por preço (H23) ficam fora do escopo.
 - **Hiperparâmetros não ajustados além da perda e do número de árvores**, de propósito, para não ajustar na avaliação.
-- **Previsão de segmentos novos:** `prever(D)` cobre os segmentos da foto do cliente de D-2; segmentos sem história
-  entram com lags nulos (o LightGBM aceita nulos), sem tratamento especial.
-- **Memória e tempo:** cerca de 400 MB de atributos para 2 milhões de linhas; a avaliação completa (4 variantes × 7 janelas) leva
-  cerca de 14 minutos em 4 núcleos.
-- **Dependência nova:** `lightgbm>=4.3,<5` (a biblioteca pedida na tarefa; 4.7.0 testada).
+- **Segmentos novos:** `prever(D)` cobre os segmentos da foto do cliente de D-2; segmentos sem história entram com lags nulos
+  (o LightGBM aceita nulos). Um segmento que só aparece no alvo de D e não está na foto de D-2 fica sem previsão (180
+  segmentos-dia em 49 dias do período).
+- **Memória e tempo:** cerca de 400 MB de atributos para 2 milhões de linhas; a avaliação completa (4 variantes × 7 janelas)
+  leva cerca de 14 minutos em 4 núcleos.
+- **Dependência nova:** `lightgbm==4.7.0` (a biblioteca pedida na tarefa).
