@@ -6,3 +6,4 @@ pyarrow>=15
 holidays==0.111
 pytest>=8
 matplotlib>=3.8,<4
+streamlit>=1.36

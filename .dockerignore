@@ -1,0 +1,20 @@
+# Nada disto entra na imagem: dados, segredos, histórico e material do processo.
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+data
+resultados
+models
+.claude
+agentes
+hipoteses
+docs
+tests
+**/__pycache__
+.pytest_cache
+.venv
+*.csv
+*.parquet
+*.zip
