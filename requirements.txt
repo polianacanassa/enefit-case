@@ -7,7 +7,5 @@ holidays==0.111
 pytest>=8
 matplotlib>=3.8,<4
 streamlit>=1.36
-# Modelo do PR-04 (LightGBM único para consumo e produção, decisão 11). 4.7.0 foi a versão testada.
-lightgbm>=4.3,<5
 # Modelo do PR-04 (LightGBM único para consumo e produção, decisão 11). Versão exata: a reprodutibilidade bit a bit só vale para ela.
 lightgbm==4.7.0
