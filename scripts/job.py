@@ -88,6 +88,11 @@ def rodar_modelo(processado: Path, saida: Path, dia: str) -> None:
         raise ErroJob(f"DIA_D inválido: {dia!r} (use AAAA-MM-DD)") from e
     ate = ultimo_alvo_disponivel(d)  # D-2: o relógio dos dados
     modelo = importlib.import_module("modelo")
+    periodo = getattr(modelo, "periodo_previsivel", None)
+    if periodo:  # antes de treinar: fora do período o erro só apareceria depois de minutos, e com traceback
+        primeiro, ultimo = periodo(str(processado))
+        if not primeiro <= d.normalize() <= ultimo:
+            raise ErroJob(f"DIA_D={dia} fora do período dos dados: o modelo prevê de {primeiro.date()} a {ultimo.date()}")
     log(f"treinando o modelo com alvo até {ate.date()} (D-2 de {d.date()})")
     treinado = modelo.treinar(str(processado), ate)
     log(f"prevendo {d.date()}")
@@ -113,6 +118,7 @@ def executar() -> int:
         log("src/dados/ não existe: pulando o tratamento")
 
     rodar_baseline(dados_dir, saida)
+    (saida / "previsoes_modelo.parquet").unlink(missing_ok=True)  # o de uma rodada anterior não pode passar por atual
     if not modulo_existe("modelo"):
         log("src/modelo/ ainda não existe: só a linha de base foi gerada")
     elif not os.environ.get("DIA_D"):
