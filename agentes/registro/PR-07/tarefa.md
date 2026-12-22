@@ -41,3 +41,18 @@ erro para `DIA_D` fora do período dos dados.
 
 ## Hipóteses relacionadas
 Nenhuma. O PR não muda tratamento, atributo nem modelo.
+
+## Revisão 1 (decisão da responsável, depois da verificação e do QA)
+Corrigir todas as ressalvas da verificação e do QA, mais um teste frágil visto na implementação.
+
+1. `DIA_D` fora do período dos dados: mensagem clara com o período aceito, sem traceback (o painel continua sem subir).
+2. Painel: o período segue a fonte escolhida.
+3. README: exemplo com `DIA_D=2023-05-30`.
+4. README: contrato e estado da integração do job com o modelo.
+5. README: o job descrito com o passo do modelo.
+6. Uma nova rodada do job não deixa no painel o `previsoes_modelo.parquet` da anterior.
+7. Painel: separar "sem preço" de "sem real", inclusive no gráfico.
+8. Avisar quando falta a previsão do tempo.
+9. Teste que roda job, tratamento real e modelo real juntos.
+10. Vulnerabilidades em `lightgbm` e `pillow`: sem versão corrigida; registrar e impedir o uso do caminho vulnerável.
+11. Teste do painel que dependia do conteúdo de `resultados/`.
