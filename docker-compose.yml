@@ -1,5 +1,5 @@
 # docker compose up: o job baixa os dados (se faltarem), roda o pipeline do dia D e grava em resultados/;
-# o painel sobe junto e mostra os resultados assim que existirem.
+# o painel só sobe depois que o job termina sem erro.
 #
 # Token do Kaggle: KAGGLE_API_TOKEN no .env da raiz (veja .env.example) ou no ambiente. Nunca vai para a imagem.
 services:
@@ -19,7 +19,7 @@ services:
     image: enefit-case
     pull_policy: never  # a imagem é construída pelo serviço job; não existe no Docker Hub
     depends_on:
-      - job
+      job: {condition: service_completed_successfully}
     ports:
       # Só na sua máquina. Para expor na rede, troque por "8501:8501".
       - "127.0.0.1:8501:8501"

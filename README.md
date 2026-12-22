@@ -42,16 +42,17 @@ docker compose up --build
   grava `resultados/previsoes_baseline.parquet` (`scripts/job.py`). O job real, ponta a ponta e com os dados já
   presentes, levou 48 s na verificação do PR-06 (`agentes/registro/uso_ia_execucoes.csv`, linha da reverificação do
   PR-06).
-- O serviço `painel` sobe junto, em <http://localhost:8501>. Até o job terminar, ele mostra um aviso; depois, basta
-  recarregar a página. Filtros por condado, segmento, consumo/produção e período; previsto contra real; MAE e erro em
+- O serviço `painel` só sobe depois que o `job` termina sem erro, em <http://localhost:8501>. Se o job falhar, o painel
+  não sobe: veja o motivo em `docker compose logs job`. Filtros por condado, segmento, consumo/produção e período; previsto contra real; MAE e erro em
   euros, com e sem a hora de 4.000 €/MWh (decisão 14 de `hipoteses/decisoes.md`); comparação entre modelo e linha de
   base quando os dois existirem.
 - O token entra só por variável de ambiente (no `.env`, lido pelo Compose, ou no ambiente do seu shell). Ele não vai
   para a imagem, e o `.dockerignore` deixa de fora `.env`, `data/` e `resultados/`.
 - Os containers rodam sem root (usuário `app`, uid 10001). Dados e resultados ficam em volumes nomeados (`dados` e
   `resultados`). `docker compose down -v` apaga os volumes.
-- Para refazer só o job: `docker compose run --rm job`. Para o modelo (quando `src/modelo/` existir):
-  `DIA_D=2023-05-31 docker compose run --rm job`. Sem `DIA_D` o modelo não roda: o corte do treino (D-2) é calculado
+- Para refazer só o job: `docker compose run --rm job`. Para rodar também o modelo: `DIA_D=2023-05-31 docker compose up
+  --build` (ou `DIA_D=2023-05-31 docker compose run --rm job`). O caminho com o modelo
+  dentro do Docker ainda não foi testado do zero. Sem `DIA_D` o modelo não roda: o corte do treino (D-2) é calculado
   pelo job a partir do dia pedido.
 - O painel só é publicado em `127.0.0.1`. Para expor na rede, troque a porta no `docker-compose.yml`.
 
@@ -85,8 +86,8 @@ num Codespace, com o secret `KAGGLE_API_TOKEN`. O job terminou e o painel abriu 
    `scripts/job.py` e o `docker-compose.yml` leem (`KAGGLE_API_TOKEN`); não é preciso `.env`.
 2. Abra um Codespace sobre o repositório.
 3. No terminal: `docker compose up --build`.
-4. O Codespaces encaminha a porta 8501: abra o painel por ela. Até o job terminar o painel mostra um aviso; depois,
-   recarregue a página.
+4. O Codespaces encaminha a porta 8501: abra o painel por ela, depois que o job terminar (o painel só sobe quando o job
+   termina sem erro).
 
 A frase do `baixar_dados.sh` "na nuvem, o proxy da sessão autentica" refere-se ao ambiente em que os agentes
 trabalharam, não ao Codespaces: no Codespaces, use o secret.

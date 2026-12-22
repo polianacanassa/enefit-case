@@ -58,3 +58,13 @@ def test_regressao_3_painel_nunca_tenta_baixar_a_imagem_do_docker_hub():
     bloco = c[c.index("  painel:"):c.index("volumes:\n  dados:")]
     assert re.search(r"(?m)^    pull_policy:\s*never\b", bloco)
     assert "build:" not in bloco  # a imagem vem do serviço job
+
+
+def test_dockerfile_instala_a_libgomp_que_o_lightgbm_exige():
+    assert re.search(r"apt-get install [^\n]*\blibgomp1\b", ler("Dockerfile"))
+
+
+def test_compose_painel_so_sobe_se_o_job_terminar_com_sucesso():
+    c = ler("docker-compose.yml")
+    bloco = c[c.index("  painel:"):c.index("volumes:\n  dados:")]
+    assert "job: {condition: service_completed_successfully}" in bloco
