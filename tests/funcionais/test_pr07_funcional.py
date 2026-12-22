@@ -280,7 +280,7 @@ def test_c4_teste_com_pacote_real_falha_no_codigo_anterior_ao_pr(tmp_path):
 
 
 @pytest.mark.parametrize("arquivo,de,para", [
-    ("src/modelo/__init__.py", "from .modelo import prever, treinar", ""),
+    ("src/modelo/__init__.py", "from .modelo import periodo_previsivel, prever, treinar", ""),
     ("scripts/job.py", "rodar_modelo(processado, saida", "rodar_modelo(dados_dir, saida"),
     ("scripts/job.py", "modelo.prever(d, treinado)", "modelo.prever(treinado, d)"),
 ], ids=["sem-exports", "pasta-bruta", "argumentos-trocados"])
