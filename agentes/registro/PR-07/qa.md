@@ -2,6 +2,9 @@
 
 Veredito: APROVADO COM RESSALVAS
 
+O veredito acima é o atual, da revisão 1 (HEAD `2d010d7`), detalhada na seção "Revisão 1", no fim. As seções até lá
+são o registro da primeira rodada.
+
 HEAD testado: `2b63da4`. Testes: `tests/funcionais/test_pr07_funcional.py` (32 passam, 1 xfail estrito do achado R3).
 Suíte completa: 734 passaram, 9 xfail, nenhuma falha (10 min 37 s).
 
@@ -68,3 +71,60 @@ Não se aplica (modo PR). Medições desta execução, fora do Docker, com os da
 - Painel num navegador: os filtros e métricas foram exercitados pelo AppTest, sem inspeção visual do gráfico.
 - Download pela API do Kaggle (os dados já estavam em `data/`).
 - Se a memória do Codespace comporta o pico do treino.
+
+## Revisão 1
+
+Só o que mudou em `git diff 9201fd7 2d010d7`. A imagem continua sem construir e o compose sem subir.
+
+Suíte completa: 754 passaram, 8 xfail, nenhuma falha. No arquivo funcional do PR-07, 44 passam e nenhum xfail (33 da
+primeira rodada e 11 novos, `test_r1_*`).
+
+### Ressalvas anteriores
+| # | Situação | Como foi conferido |
+|---|---|---|
+| R1 (período da linha de base na fonte `modelo`) | Resolvida | Cada fonte abre com o próprio período e a legenda o mostra. Trocar de fonte depois de escolher um período não quebra. Dia D anterior à linha de base (10/09/2021) aparece |
+| R2 (exemplo `DIA_D=2023-05-31`) | Resolvida | `README.md` usa 2023-05-30 e avisa sobre o dia 31/05 |
+| R3 (linha sem real contada como "sem preço") | Resolvida | O xfail virou teste que passa. Em 28/05/2023 a legenda diz "48 linhas sem valor real", e o gráfico soma previsto e real nas mesmas linhas |
+| R4 (modelo antigo ficava no volume) | Resolvida | Rodada sem `DIA_D` e rodada com dia fora do período apagam o arquivo anterior. Ver R7 |
+| R5 (README com `prever(objeto, dia)`) | Resolvida | Leitura; o teste ponta a ponta citado existe e passa |
+| R6 (previsão do tempo ausente sem aviso) | Resolvida | Há `UserWarning` com o número de linhas; sem aviso falso em 30/05/2023 e nos dias de troca. Uma varredura de 04/09/2021 a 31/05/2023 não achou dia real sem temperatura prevista |
+| Traceback em `DIA_D=2023-06-01` | Resolvida | Job real: código 1, mensagem com o período aceito, sem traceback e sem treinar |
+
+### Período aceito, no job real
+Layout igual ao da imagem, Python 3.12.3.
+
+| `DIA_D` | Esperado | Obtido |
+|---|---|---|
+| 2021-09-03 | recusar | código 1, "o modelo prevê de 2021-09-04 a 2023-05-31" |
+| 2021-09-04 | prever | código 0, treino até 02/09/2021 |
+| 2023-05-30 | prever | código 0 |
+| 2023-05-31 | prever | código 0, treino até 29/05/2023 |
+| 2023-06-01 | recusar | código 1, mesma mensagem |
+
+Dentro do período não há dia sem a foto do cliente de D-2.
+
+### Alterações do programador nos testes
+Legítimas: acompanham o comportamento pedido na revisão e não afrouxam asserções sem motivo.
+
+| Teste | Alteração | Avaliação |
+|---|---|---|
+| `c3_filtros...` | saiu o bloco "período sem D esvazia o modelo" | O período agora é limitado à fonte, então o caso não existe mais |
+| `c3_periodo_padrao...`, `c6_rodar_sem_dia_d...` | a caracterização do defeito virou o comportamento esperado | Itens 2 e 6 |
+| `c4_cada_falha...` | linha de import procurada pela mutação | A linha mudou em `src/modelo/__init__.py`; as três mutações seguem derrubando o teste |
+| `c5_dia_fora_dos_dados...` | de `ValueError` para código 1 com mensagem | Item 1 |
+| `legenda_do_painel...` | saiu o xfail | Passa. A legenda nova é conferida em `r1_dia_sem_real_parcial...` |
+| `previsao_do_tempo_ausente...` | passa a exigir o aviso | Item 8 |
+| PR-06, `painel_com_a_baseline_real...` | copia só a linha de base para pasta temporária | Item 11; as asserções são as mesmas |
+
+### Ressalva que fica
+| # | Onde | Achado | Como reproduzir |
+|---|---|---|---|
+| R7 (baixa) | `scripts/job.py:121` | O job apaga `resultados/previsoes_modelo.parquet` também quando ele veio de `python -m modelo.avaliar` (cerca de 14 min para gerar, `docs/modelo.md:19`). Vale para a execução sem Docker, que usa essa mesma pasta. É efeito do item 6; o `README.md:59` avisa, mas só na seção do Docker. | Rodar `modelo.avaliar` e depois `scripts/job.py`. |
+
+### Medições
+- Job com `DIA_D` e máquina livre: 88 a 93 s em 4 núcleos e 132 s restrito a 2 (`taskset`), pico de 2,7 GB. O que o
+  `README.md:45` afirma para 4 núcleos confere.
+- Com outros processos pesados rodando junto (suíte e outro job), o job de 30/05/2023 levou 829 s. Terminou certo, mas
+  vale não disputar a máquina durante o teste do Docker.
+- Rodar `pytest tests/app tests/modelo` juntos, nessa forma, falha na coleta (dois `conftest.py` com o mesmo nome de
+  módulo). A suíte completa não é afetada, e a causa não vem deste PR.

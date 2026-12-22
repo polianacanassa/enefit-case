@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -505,3 +506,91 @@ def test_dia_2023_05_31_do_exemplo_do_readme_so_tem_preco_em_uma_hora(prever_rap
     s = prever_rapido("2023-05-31")
     assert set(s.loc[s["preco_eur_mwh"].notna(), "hora"]) == {0}
     assert int(s["erro_eur"].isna().sum()) == 2990 and len(s) == 3120
+
+
+# ---------------------------------------------------------------- revisão 1
+
+@sem_dados
+def test_r1_periodo_aceito_nos_dados_reais_e_o_do_readme_sem_buraco_dentro(rodada, bases_reais):
+    import modelo
+
+    primeiro, ultimo = modelo.periodo_previsivel(rodada[2])
+    assert (primeiro, ultimo) == (pd.Timestamp("2021-09-04"), pd.Timestamp("2023-05-31"))
+    leiame = (RAIZ / "README.md").read_text(encoding="utf-8")
+    assert f"{primeiro:%d/%m/%Y} a" in leiame and f"{ultimo:%d/%m/%Y}" in leiame
+    # nenhum dia de dentro do período fica sem a foto do cliente de D-2 (senão voltaria o traceback)
+    fotos = set(bases_reais["cliente"]["date"])
+    assert set(pd.date_range(primeiro, ultimo) - pd.Timedelta(days=2)) <= fotos
+
+
+@sem_dados
+@pytest.mark.parametrize("dia", ["2021-09-03", "2023-06-01"])
+def test_r1_vizinhos_do_periodo_real_falham_com_mensagem_antes_de_treinar(rodada, tmp_path, monkeypatch, dia):
+    import modelo
+
+    assert rodada[0].returncode == 0
+    monkeypatch.setattr(modelo, "treinar", lambda *a, **k: pytest.fail("treinou fora do período"))
+    with pytest.raises(job.ErroJob, match="de 2021-09-04 a 2023-05-31"):
+        job.rodar_modelo(rodada[2], tmp_path, dia)
+    assert not list(tmp_path.iterdir())
+
+
+@sem_dados
+def test_r1_primeiro_dia_do_periodo_real_roda_no_job(rodada, tmp_path):
+    assert rodada[0].returncode == 0
+    job.rodar_modelo(rodada[2], tmp_path, "2021-09-04")
+    s = pd.read_parquet(tmp_path / "previsoes_modelo.parquet")
+    validar_formato(s)
+    assert len(s) and set(s["data"]) == {pd.Timestamp("2021-09-04")}
+
+
+def test_r1_dia_fora_do_periodo_tambem_apaga_o_modelo_anterior(tmp_path, monkeypatch, capsys):
+    bases = sinteticas.construir_bases()
+    codigo, saida = rodar_job_sintetico(tmp_path, monkeypatch, bases, "2022-04-08")
+    assert codigo == 0 and (saida / "previsoes_modelo.parquet").is_file()
+    codigo, saida = rodar_job_sintetico(tmp_path, monkeypatch, bases, "2022-05-01")
+    assert codigo == 1 and not (saida / "previsoes_modelo.parquet").exists()
+
+
+@sem_dados
+@pytest.mark.parametrize("dia", ["2023-05-30", "2023-03-26", "2022-10-30"])
+def test_r1_dia_normal_e_de_troca_nao_geram_aviso_falso_de_tempo(prever_rapido, dia):
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message="sem previsão do tempo")
+        prever_rapido(dia)
+
+
+@sem_dados
+def test_r1_dia_sem_real_parcial_legenda_e_grafico(prever_rapido, tmp_path, monkeypatch):
+    s = prever_rapido("2023-05-28")
+    s.to_parquet(tmp_path / "previsoes_modelo.parquet", index=False)
+    at = abrir_painel(monkeypatch, tmp_path)
+    assert any(c.value.startswith("48 linhas sem valor real") for c in at.caption)
+    serie = dp.serie_previsto_real(s)
+    com_real = s[s["real_kwh"].notna()]
+    assert serie["previsto_kwh"].sum() == pytest.approx(com_real["previsto_kwh"].sum())
+    assert serie["real_kwh"].sum() == pytest.approx(com_real["real_kwh"].sum())
+
+
+@sem_dados
+def test_r1_trocar_de_fonte_depois_de_escolher_periodo_nao_quebra(rodada, modelo_job, monkeypatch):
+    at = abrir_painel(monkeypatch, rodada[1])
+    at.sidebar.selectbox[0].set_value("baseline").run()
+    at.sidebar.date_input[0].set_value((pd.Timestamp("2023-04-01").date(), pd.Timestamp("2023-04-30").date())).run()
+    assert not at.exception and at.metric
+    at.sidebar.selectbox[0].set_value("modelo").run()
+    assert not at.exception
+    assert tuple(at.sidebar.date_input[0].value) == (D.date(), D.date())
+    assert valor(at, "Linhas") == f"{len(modelo_job):,}"
+
+
+@sem_dados
+def test_r1_dia_d_anterior_a_linha_de_base_aparece_no_painel(rodada, prever_rapido, tmp_path, monkeypatch):
+    """10/09/2021 é aceito pelo job e não existe na linha de base (que começa em 04/2022)."""
+    shutil.copy(rodada[1] / "previsoes_baseline.parquet", tmp_path)
+    s = prever_rapido("2021-09-10")
+    s.to_parquet(tmp_path / "previsoes_modelo.parquet", index=False)
+    at = abrir_painel(monkeypatch, tmp_path)
+    assert tuple(at.sidebar.date_input[0].value) == (pd.Timestamp("2021-09-10").date(),) * 2
+    assert valor(at, "Linhas") == f"{len(s):,}"
+    assert list(at.dataframe[0].value["n"]) == [0, 0]  # sem linhas em comum, sem exceção
