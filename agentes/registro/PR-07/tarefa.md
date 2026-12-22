@@ -36,8 +36,8 @@ E o `depends_on` do painel só esperava o job iniciar, o que escondia a falha.
 - Sem `DIA_D`, o comportamento não muda: só a linha de base.
 
 ## Fora do escopo
-Mudar atributos, hiperparâmetros ou métricas do modelo; o formato de `DIA_D` (xfail registrados no PR-06); mensagem de
-erro para `DIA_D` fora do período dos dados.
+Mudar atributos, hiperparâmetros ou métricas do modelo; o formato de `DIA_D` (xfail registrados no PR-06). A mensagem
+para `DIA_D` fora do período dos dados entrou no escopo na revisão 1.
 
 ## Hipóteses relacionadas
 Nenhuma. O PR não muda tratamento, atributo nem modelo.
