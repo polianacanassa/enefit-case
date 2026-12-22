@@ -5,8 +5,8 @@ Etapas:
   2. Tratamento: `python -m dados.pipeline` (src/dados/, PR-02), de `data/extraido` para `data/processado`.
   3. Linha de base de `src/validacao/`.
   4. Modelo, só se `src/modelo/` existir **e** DIA_D estiver definido. Contrato, com o relógio dos dados:
-         modelo.treinar(dados_dir, ate) -> objeto     # `ate` = D-2: o último dia de alvo que o modelo pode ver
-         modelo.prever(objeto, dia)     -> DataFrame  # formato de resultados/FORMATO.md, gravado em previsoes_modelo.parquet
+         modelo.treinar(processado_dir, ate) -> objeto     # saída de dados.pipeline; `ate` = D-2, último alvo visível
+         modelo.prever(dia, objeto)          -> DataFrame  # formato de resultados/FORMATO.md, vira previsoes_modelo.parquet
      O corte `ate` é calculado aqui (D-2, `validacao.janelas.ultimo_alvo_disponivel`), nunca pelo modelo. Sem DIA_D
      o modelo não roda, porque treinar com todo o histórico e prever dentro dele seria vazamento.
 
@@ -76,7 +76,7 @@ def rodar_baseline(dados_dir: Path, saida: Path) -> None:
         raise RuntimeError(f"validacao.executar saiu com código {codigo}")
 
 
-def rodar_modelo(dados_dir: Path, saida: Path, dia: str) -> None:
+def rodar_modelo(processado: Path, saida: Path, dia: str) -> None:
     import pandas as pd
 
     from validacao.formato import gravar, validar_formato
@@ -89,9 +89,9 @@ def rodar_modelo(dados_dir: Path, saida: Path, dia: str) -> None:
     ate = ultimo_alvo_disponivel(d)  # D-2: o relógio dos dados
     modelo = importlib.import_module("modelo")
     log(f"treinando o modelo com alvo até {ate.date()} (D-2 de {d.date()})")
-    treinado = modelo.treinar(str(dados_dir), ate)
+    treinado = modelo.treinar(str(processado), ate)
     log(f"prevendo {d.date()}")
-    previsoes = modelo.prever(treinado, d)
+    previsoes = modelo.prever(d, treinado)
     validar_formato(previsoes)
     gravar(previsoes, str(saida / "previsoes_modelo.parquet"))
 
@@ -118,7 +118,7 @@ def executar() -> int:
     elif not os.environ.get("DIA_D"):
         log("src/modelo/ existe, mas DIA_D não está definido: o modelo não roda (sem o dia D não há corte D-2)")
     else:
-        rodar_modelo(dados_dir, saida, os.environ["DIA_D"])
+        rodar_modelo(processado, saida, os.environ["DIA_D"])
     log(f"pronto: {sorted(p.name for p in saida.glob('previsoes_*.parquet'))}")
     return 0
 

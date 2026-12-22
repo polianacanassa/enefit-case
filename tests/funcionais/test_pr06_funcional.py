@@ -85,7 +85,7 @@ def pasta(tmp_path):
 
 @pytest.fixture(scope="module")
 def job_real(tmp_path_factory):
-    """Roda scripts/job.py de verdade, sobre data/extraido, com um 'modelo' falso (só no PYTHONPATH do teste)."""
+    """Roda scripts/job.py de verdade, sobre data/extraido, com um 'modelo' falso carregado antes do job."""
     if not TEM_DADOS:
         pytest.skip("data/extraido/ ausente")
     base = tmp_path_factory.mktemp("job_real")
@@ -96,7 +96,7 @@ def job_real(tmp_path_factory):
         def treinar(dados_dir, ate):
             open(os.environ["QA_REGISTRO"], "w").write(f"{dados_dir}|{pd.Timestamp(ate).date()}")
             return "m"
-        def prever(m, dia):
+        def prever(dia, m):
             df = pd.read_parquet(os.path.join(os.environ["RESULTADOS_DIR"], "previsoes_baseline.parquet"))
             return df[df["data"] == pd.Timestamp(dia)].reset_index(drop=True)
     """))
@@ -104,7 +104,10 @@ def job_real(tmp_path_factory):
     env = {**os.environ, "RESULTADOS_DIR": str(res), "PROCESSADO_DIR": str(base / "proc"),
            "DADOS_DIR": str(DADOS), "DIA_D": "2023-05-10", "QA_REGISTRO": str(base / "registro.txt"),
            "PYTHONPATH": f"{fake}{os.pathsep}{RAIZ / 'src'}"}
-    r = subprocess.run([sys.executable, str(RAIZ / "scripts" / "job.py")], env=env, capture_output=True, text=True, cwd=base)
+    # o job põe src/ na frente do sys.path: o falso precisa estar em sys.modules antes, senão roda o pacote real
+    lancador = "import runpy, sys, modelo; runpy.run_path(sys.argv[1], run_name='__main__')"
+    r = subprocess.run([sys.executable, "-c", lancador, str(RAIZ / "scripts" / "job.py")], env=env,
+                       capture_output=True, text=True, cwd=base)
     return r, res, base
 
 
@@ -143,7 +146,7 @@ def test_job_real_gancho_do_modelo_corte_d_menos_2(job_real):
     r, res, base = job_real
     dados, ate = (base / "registro.txt").read_text().split("|")
     assert ate == "2023-05-08"  # D = 2023-05-10 -> D-2
-    assert Path(dados) == DADOS
+    assert Path(dados) == base / "proc"  # o modelo lê os Parquet tratados
     m = pd.read_parquet(res / "previsoes_modelo.parquet")
     validar_formato(m)
     assert set(m["data"]) == {pd.Timestamp("2023-05-10")}
@@ -191,7 +194,7 @@ def instala_modelo(monkeypatch, previsoes=None, visto=None):
         return "m"
 
     mod.treinar = treinar
-    mod.prever = lambda m, dia: previsoes if previsoes is not None else sintetico(dias=1, inicio=str(pd.Timestamp(dia).date()))
+    mod.prever = lambda dia, m: previsoes if previsoes is not None else sintetico(dias=1, inicio=str(pd.Timestamp(dia).date()))
     monkeypatch.setitem(sys.modules, "modelo", mod)
     orig = job.modulo_existe
     monkeypatch.setattr(job, "modulo_existe", lambda n: True if n == "modelo" else orig(n))

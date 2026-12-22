@@ -79,7 +79,7 @@ def test_com_modelo_roda_treinar_e_prever_e_grava_parquet_valido(tmp_path, monke
         visto["ate"] = ate
         return "m"
 
-    def prever(m, dia):
+    def prever(dia, m):
         visto["dia"] = dia
         return prev
 
@@ -93,7 +93,7 @@ def test_com_modelo_roda_treinar_e_prever_e_grava_parquet_valido(tmp_path, monke
 def test_modelo_com_formato_invalido_nao_grava(tmp_path, monkeypatch):
     prev = previsoes_sinteticas(dias=1, condados=(0,)).drop(columns="erro_eur")
     monkeypatch.setitem(
-        __import__("sys").modules, "modelo", types.SimpleNamespace(treinar=lambda d, ate: 1, prever=lambda m, dia: prev)
+        __import__("sys").modules, "modelo", types.SimpleNamespace(treinar=lambda d, ate: 1, prever=lambda dia, m: prev)
     )
     with pytest.raises(ValueError):
         job.rodar_modelo(tmp_path, tmp_path, "2022-06-01")
@@ -124,7 +124,7 @@ def test_regressao_1_modelo_treina_so_ate_d_menos_2(tmp_path, monkeypatch, dia, 
     monkeypatch.setitem(
         __import__("sys").modules,
         "modelo",
-        types.SimpleNamespace(treinar=lambda d, a: corte.setdefault("ate", a), prever=lambda m, d: prev),
+        types.SimpleNamespace(treinar=lambda d, a: corte.setdefault("ate", a), prever=lambda d, m: prev),
     )
     job.rodar_modelo(tmp_path, tmp_path, dia)
     assert corte["ate"] == pd.Timestamp(ate)
