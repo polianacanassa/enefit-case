@@ -13,6 +13,7 @@ Reprodutibilidade: semente fixa e `deterministic=True` com número de threads fi
 """
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -104,6 +105,17 @@ def treinar_de_bases(bases: dict[str, pd.DataFrame], ate: str | pd.Timestamp, ba
                   parametros={**PARAMETROS, **(parametros or {})}, ultimo_dia_treino=treino["datetime"].max().normalize(), n_treino=len(treino), bases=bases)
 
 
+def periodo_previsivel(dados_dir: str | Path) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """Primeiro e último dia D que `treinar` e `prever` aceitam com as bases tratadas de `dados_dir`.
+
+    O primeiro tem alvo para treinar em D-2; o último tem a foto do cliente de D-2.
+    """
+    atraso = pd.Timedelta(days=ATRASO_ALVO_DIAS)
+    alvo = leitura._ler(Path(dados_dir), "alvo", ["datetime"])["datetime"].min().normalize()
+    foto = leitura._ler(Path(dados_dir), "cliente", ["date"])["date"].max()
+    return max(alvo, PRIMEIRO_DIA_COM_PREVISAO) + atraso, foto + atraso
+
+
 def _horas_do_dia(dia: pd.Timestamp) -> list[int]:
     """Horas do alvo no dia D: 0–23, menos as 03h dos dois dias de troca de horário (H02)."""
     return [h for h in range(24) if not (h == 3 and _e_dia_de_troca(dia))]
@@ -146,6 +158,10 @@ def prever(dia: str | pd.Timestamp, modelo: Modelo | None = None,
     disp = disponivel_para(D, {k: v for k, v in bases.items() if k != "precos"})
     grade = grade_do_dia(disp, D)
     X = atributos.montar_atributos(disp, grade, modelo.base_graus_dia)[modelo.colunas]
+    sem_tempo = int(X["prev_temperature"].isna().sum())
+    if sem_tempo:
+        warnings.warn(f"sem previsão do tempo para {sem_tempo} de {len(X)} linhas de {D.date()}: "
+                      "a previsão sai sem esse dado", stacklevel=2)
     grade["previsto_kwh"] = np.clip(modelo.booster.predict(X), 0, None)
     real = bases["alvo"][CHAVE + ["datetime", "target"]].rename(columns={"target": "real_kwh"})
     saida = grade.merge(real, on=CHAVE + ["datetime"], how="left")

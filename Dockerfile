@@ -2,9 +2,9 @@
 # Sem segredo na imagem: o token do Kaggle entra só por variável de ambiente, na hora de rodar.
 FROM python:3.12-slim
 
-# curl e unzip: usados por scripts/baixar_dados.sh.
+# curl e unzip: usados por scripts/baixar_dados.sh. libgomp1: o LightGBM exige e não traz no pacote.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl unzip ca-certificates \
+    && apt-get install -y --no-install-recommends curl unzip ca-certificates libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Container sem root. Os diretórios de dados e resultados já nascem do usuário "app", e os volumes

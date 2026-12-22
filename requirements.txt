@@ -8,4 +8,7 @@ pytest>=8
 matplotlib>=3.8,<4
 streamlit>=1.36
 # Modelo do PR-04 (LightGBM único para consumo e produção, decisão 11). Versão exata: a reprodutibilidade bit a bit só vale para ela.
+# CVE-2026-92786 (lightgbm <= 4.7.0) e CVE-2026-137940 (pillow, transitiva): sem versão corrigida em 22/12/2026.
+# A do lightgbm exige carregar um arquivo de modelo malicioso e calcular SHAP; o código não faz nenhum dos dois
+# (tests/test_dependencias.py).
 lightgbm==4.7.0

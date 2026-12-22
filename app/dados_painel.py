@@ -59,7 +59,7 @@ def filtrar(df: pd.DataFrame, condados=None, segmentos=None, consumo=None, inici
 def metricas(df: pd.DataFrame) -> dict:
     """MAE em kWh e erro em euros (total, médio e total sem a hora de 4.000 €/MWh). Vazio devolve None."""
     if df.empty:
-        return {"n": 0, "mae_kwh": None, "erro_eur_total": None, "erro_eur_medio": None, "erro_eur_total_sem_pico": None, "n_sem_preco": 0}
+        return {"n": 0, "mae_kwh": None, "erro_eur_total": None, "erro_eur_medio": None, "erro_eur_total_sem_pico": None, "n_sem_preco": 0, "n_sem_real": 0}
     sem_pico = df.loc[df["preco_eur_mwh"] < PRECO_PICO_EUR_MWH, "erro_eur"].sum()
     return {
         "n": int(len(df)),
@@ -67,12 +67,17 @@ def metricas(df: pd.DataFrame) -> dict:
         "erro_eur_total": float(df["erro_eur"].sum()),
         "erro_eur_medio": float(df["erro_eur"].mean()),
         "erro_eur_total_sem_pico": float(sem_pico),
-        "n_sem_preco": int(df["erro_eur"].isna().sum()),
+        "n_sem_preco": int(df["preco_eur_mwh"].isna().sum()),
+        "n_sem_real": int(df["real_kwh"].isna().sum()),
     }
 
 
 def serie_previsto_real(df: pd.DataFrame, max_dias_horaria: int = 14) -> pd.DataFrame:
-    """Soma previsto e real por hora (período curto) ou por dia (período longo), indexada por `momento`."""
+    """Soma previsto e real por hora (período curto) ou por dia (período longo), indexada por `momento`.
+
+    Num momento que tem real, as linhas sem real ficam fora das duas somas (senão o previsto sai inflado). Num
+    momento sem real nenhum, aparece só o previsto.
+    """
     if df.empty:
         return pd.DataFrame(columns=["previsto_kwh", "real_kwh"])
     dias = (df["data"].max() - df["data"].min()).days + 1
@@ -80,7 +85,9 @@ def serie_previsto_real(df: pd.DataFrame, max_dias_horaria: int = 14) -> pd.Data
         df = df.assign(momento=df["data"] + pd.to_timedelta(df["hora"], unit="h"))
     else:
         df = df.assign(momento=df["data"])
-    return df.groupby("momento")[["previsto_kwh", "real_kwh"]].sum().sort_index()
+    com_real = df["real_kwh"].notna()
+    df = df[com_real | ~com_real.groupby(df["momento"]).transform("any")]
+    return df.groupby("momento")[["previsto_kwh", "real_kwh"]].sum(min_count=1).sort_index()
 
 
 def comparar(fontes: dict[str, pd.DataFrame]) -> pd.DataFrame:
