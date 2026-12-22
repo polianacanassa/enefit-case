@@ -48,8 +48,9 @@ with st.sidebar:
     escolhidos = st.multiselect("Segmento", list(rot), default=list(rot))
     tipo = st.radio("Consumo ou produção", ["Os dois", "Consumo", "Produção"], horizontal=True)
     consumo = {"Os dois": None, "Consumo": 1, "Produção": 0}[tipo]
-    dmin, dmax = base["data"].min().date(), base["data"].max().date()
+    dmin, dmax = dfs[nome]["data"].min().date(), dfs[nome]["data"].max().date()  # o período é o da fonte escolhida
     periodo = st.date_input("Período", (dmin, dmax), min_value=dmin, max_value=dmax)
+    st.caption(f"A fonte {nome} cobre de {dmin:%d/%m/%Y} a {dmax:%d/%m/%Y}.")
 
 inicio, fim = (periodo[0], periodo[-1]) if isinstance(periodo, (list, tuple)) and periodo else (dmin, dmax)
 args = dict(condados=condados, segmentos=[rot[r] for r in escolhidos], consumo=consumo, inicio=inicio, fim=fim)
@@ -67,6 +68,8 @@ c3.metric("Erro em € (sem a hora de 4.000 €/MWh)", f"{m['erro_eur_total_sem_
 c4.metric("Linhas", f"{m['n']:,}")
 if m["n_sem_preco"]:
     st.caption(f"{m['n_sem_preco']:,} linhas sem preço ficam fora do erro em euros.")
+if m["n_sem_real"]:
+    st.caption(f"{m['n_sem_real']:,} linhas sem valor real ficam fora do MAE e do erro em euros.")
 st.caption("Erro em € = |erro em kWh| × preço (€/MWh) ÷ 1000; com preço negativo o erro sai negativo (custo líquido).")
 
 st.subheader("Previsto contra real (kWh somados)")

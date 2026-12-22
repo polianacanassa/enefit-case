@@ -68,3 +68,21 @@ def test_comparar_usa_so_as_linhas_em_comum():
 def test_rotulo_segmento():
     assert dp.rotulo_segmento(0, 1) == "residencial · produto 1"
     assert dp.rotulo_segmento(1, 3) == "empresa · produto 3"
+
+
+def test_linha_sem_real_nao_conta_como_sem_preco_nem_infla_o_previsto():
+    df = previsoes_sinteticas(dias=1)
+    sem_real = df.index[(df["hora"] == 3) & (df["condado"] == 0)]
+    df.loc[sem_real, ["real_kwh", "erro_kwh", "erro_eur"]] = float("nan")
+    m = dp.metricas(df)
+    assert (m["n_sem_preco"], m["n_sem_real"]) == (0, len(sem_real))
+    serie = dp.serie_previsto_real(df)
+    hora = df[(df["hora"] == 3) & (df["condado"] == 1)]
+    assert serie["previsto_kwh"].iloc[3] == pytest.approx(hora["previsto_kwh"].sum())
+    assert serie["real_kwh"].iloc[3] == pytest.approx(hora["real_kwh"].sum())
+
+
+def test_dia_sem_real_nenhum_mostra_so_o_previsto():
+    df = previsoes_sinteticas(dias=1).assign(real_kwh=float("nan"))
+    serie = dp.serie_previsto_real(df)
+    assert serie["previsto_kwh"].notna().all() and serie["real_kwh"].isna().all()
