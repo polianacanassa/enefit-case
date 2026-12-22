@@ -2,6 +2,8 @@
 
 Veredito: APROVADO COM RESSALVAS
 
+O veredito acima é o atual, dado na Revisão 1 (HEAD `2d010d7`, seção no fim do arquivo). O texto e a tabela a seguir são da primeira verificação.
+
 HEAD verificado: `4bc6059b495fc5089216a70054a29fc0ee1d29cf`. Base: `origin/main` = `bd92b0b37eb56d2470c915d86ce5725a10f38522`.
 Entrada: o diff sem `agentes/registro` (9 arquivos, +107 −25) e o código do repositório. Não li a descrição do PR, as mensagens de commit nem os outros arquivos desta pasta. O texto dos pedidos da responsável à sessão principal veio junto com a minha chamada.
 
@@ -40,3 +42,39 @@ Nenhum achado crítico ou alto. O job gera a previsão do modelo com os dados re
 - **O modelo dentro do container.** Não construí a imagem nem subi o compose (a revisão é estática). A instalação de `libgomp1` na `python:3.12-slim`, o import do `lightgbm` ali e a espera do painel pelo job seguem sem teste real. O próprio README diz que esse caminho não foi testado do zero.
 - **Python 3.12.** Os testes rodaram em Python 3.13; a imagem usa 3.12.
 - **Memória no Codespace.** Não medi o pico do treino nem o comparei com o limite da máquina.
+
+## Revisão 1
+
+HEAD verificado: `2d010d796c46dc45d10a2b3d46a5182b146b4735`. Delta: `git diff 9201fd7 2d010d7`, sem `agentes/registro` (13 arquivos, +192 −42).
+Tudo rodou num clone desse commit fora do repositório. Não li a descrição do PR, as mensagens de commit nem a tarefa.
+
+Os cinco achados anteriores foram resolvidos. O delta traz dois achados baixos, nenhum bloqueia.
+
+### Achados anteriores
+| # | Situação | Evidência |
+|---|---|---|
+| 1 | resolvido | Um `DIA_D` fora dos dados sai com código 1 e mensagem com o período aceito, antes de treinar. Com os dados reais, 2021-09-03, 2023-06-01 e 2024-01-01 são recusados; 2021-09-04 e 2023-05-31, os limites citados no README, funcionam. O painel continua sem subir se o job falhar, como o README avisa. |
+| 2 | resolvido | `README.md` traz `prever(dia, modelo)` e cita o teste de integração. |
+| 3 | resolvido | O README separa o tempo sem e com o modelo. Os números são coerentes com os meus: 1 min 38 s na primeira verificação, sem outra carga, e pico de 2,69 GB agora (README: 2,8 GB). |
+| 4 | resolvido | `tests/test_job_ponta_a_ponta.py` roda job, `dados.pipeline` e modelo reais. Renomear um arquivo de saída do pipeline faz o teste falhar. |
+| 5 | resolvido no que cabe ao PR | As CVEs estão documentadas em `requirements.txt`, e `tests/test_dependencias.py` barra o uso que expõe a do `lightgbm`. O `pip-audit` segue sem versão corrigida para as duas; 4.7.0 e 13.0.0 são as últimas publicadas. |
+
+### Achados novos
+| # | Severidade (crítica/alta/média/baixa) | Checklist | Arquivo:linha | Descrição | Evidência |
+|---|---|---|---|---|---|
+| 6 | baixa | A (tratamentos) | `scripts/job.py:121` | O job apaga `previsoes_modelo.parquet` mesmo sem `DIA_D` e sem registrar no log. Fora do Docker, `modelo.avaliar` grava a avaliação completa nesse mesmo caminho (`src/modelo/avaliar.py:149`; cerca de 14 min para refazer, segundo `docs/modelo.md`). O README avisa disso só na seção do Docker. | Com um arquivo de teste nesse caminho e `DIA_D` vazio, o job sai com código 0, o arquivo some e o log não cita a remoção. |
+| 7 | baixa | A (cálculos) | `app/dados_painel.py:64-72`, `app/painel.py:65-67` | Se a seleção não tem nenhum valor real, o painel mostra MAE `nan` e erro de `0` €, que pode ser lido como erro zero. O cálculo é anterior ao delta, que passou a tratar esse caso no gráfico e na legenda, mas não nas métricas. Com os dados da competição o caso não ocorre num dia inteiro. | `AppTest` com a previsão de 30/05 sem os valores reais: `MAE nan`, `Erro em € 0`, com a legenda "3,120 linhas sem valor real". |
+
+### O que rodei
+
+- **Suíte completa:** 743 passaram, 8 xfail, nenhuma falha.
+- **Job real** com `DIA_D=2023-05-30`: código 0, sem aviso, e `previsoes_modelo.parquet` idêntico ao da primeira verificação. A checagem de vazamento continua valendo: o delta não muda atributos, recortes nem treino.
+- **Painel** (`AppTest`, dados reais): o período acompanha a fonte escolhida, na ida e na volta. As métricas da linha de base continuam as mesmas (MAE 69,97; 15.202.621 €; 1.362.340 linhas).
+- **Mutações num clone:** remoção do arquivo antigo, os dois limites do período, aviso de tempo ausente, contagem sem preço, soma do gráfico, período do painel e nome de arquivo do pipeline. As oito fazem algum teste falhar.
+- **Testes alterados:** as mudanças em `test_pr06_funcional.py` e `test_pr07_funcional.py` acompanham o comportamento novo. O xfail removido passou a passar.
+- **Segurança:** `bandit` com os mesmos 8 avisos baixos, e nenhum segredo no delta.
+
+### O que não consegui verificar e por quê
+
+- **O modelo dentro do container** segue sem teste real: não construí a imagem nem subi o compose.
+- **`DIA_D=NaT`** ainda sai com traceback, e formatos ambíguos ainda são aceitos. São limitações já listadas no README e cobertas por xfail, anteriores a este PR.
