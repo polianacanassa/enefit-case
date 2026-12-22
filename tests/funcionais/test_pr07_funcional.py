@@ -245,21 +245,18 @@ def test_c3_filtros_de_condado_tipo_e_periodo_com_a_fonte_modelo(rodada, modelo_
     assert len(sel) and valor(at, "Linhas") == f"{len(sel):,}"
     assert valor(at, "MAE") == f"{sel['erro_kwh'].abs().mean():,.2f}"
 
-    # o período vem da linha de base: um intervalo sem o dia D esvazia o modelo, sem exceção
-    at.sidebar.date_input[0].set_value((pd.Timestamp("2023-04-01").date(), pd.Timestamp("2023-04-30").date())).run()
-    assert not at.exception
-    assert any("Nenhuma linha" in w.value for w in at.warning)
     at.sidebar.selectbox[0].set_value("baseline").run()
     assert not at.exception and at.metric
 
 
 @sem_dados
-def test_c3_periodo_padrao_vem_da_linha_de_base_e_o_modelo_so_tem_o_dia_d(rodada, modelo_job, monkeypatch):
-    """Caracterização (ressalva do qa.md): o período mostrado é o da linha de base, mas o modelo só cobre D."""
+def test_c3_periodo_padrao_segue_a_fonte_escolhida(rodada, modelo_job, monkeypatch):
     at = abrir_painel(monkeypatch, rodada[1])
-    inicio, fim = at.sidebar.date_input[0].value
-    assert (inicio, fim) == (pd.Timestamp("2022-04-01").date(), pd.Timestamp("2023-05-31").date())
-    assert set(modelo_job["data"]) == {D}
+    assert tuple(at.sidebar.date_input[0].value) == (D.date(), D.date())
+    assert any("cobre de 30/05/2023 a 30/05/2023" in c.value for c in at.sidebar.caption)
+    at.sidebar.selectbox[0].set_value("baseline").run()
+    assert not at.exception
+    assert tuple(at.sidebar.date_input[0].value) == (pd.Timestamp("2022-04-01").date(), pd.Timestamp("2023-05-31").date())
 
 
 # ---------------------------------------------------------------- critério 4: o teste real falha no código antigo
@@ -322,15 +319,11 @@ def test_c5_dia_d_invalido_sai_com_codigo_1(tmp_path, monkeypatch, capsys):
     assert not (saida / "previsoes_modelo.parquet").exists()
 
 
-@pytest.mark.parametrize("dia,mensagem", [
-    ("2022-03-02", "sem alvo para treinar"),   # D-2 antes do primeiro dia de alvo
-    ("2022-05-01", "sem foto do cliente"),     # além do fim dos dados
-])
-def test_c5_dia_fora_dos_dados_falha_sem_gravar_o_modelo(tmp_path, monkeypatch, dia, mensagem):
-    """Código diferente de zero (exceção sem tratamento): o painel não sobe. A mensagem amigável está fora do escopo."""
-    with pytest.raises(ValueError, match=mensagem):
-        rodar_job_sintetico(tmp_path, monkeypatch, sinteticas.construir_bases(), dia)
-    assert not (tmp_path / "res" / "previsoes_modelo.parquet").exists()
+@pytest.mark.parametrize("dia", ["2022-03-02", "2022-05-01"])  # antes do primeiro e depois do último dia possível
+def test_c5_dia_fora_dos_dados_falha_sem_gravar_o_modelo(tmp_path, monkeypatch, capsys, dia):
+    codigo, saida = rodar_job_sintetico(tmp_path, monkeypatch, sinteticas.construir_bases(), dia)
+    assert codigo == 1 and "fora do período dos dados" in capsys.readouterr().err
+    assert not (saida / "previsoes_modelo.parquet").exists()
 
 
 # ---------------------------------------------------------------- critério 6: sem DIA_D, só a linha de base
@@ -348,15 +341,14 @@ def test_c6_sem_dia_d_grava_so_a_linha_de_base_igual(imagem, rodada, tmp_path, m
     assert list(at.sidebar.selectbox[0].options) == ["baseline"] and not at.dataframe
 
 
-def test_c6_rodar_sem_dia_d_nao_apaga_a_previsao_de_uma_rodada_anterior(tmp_path, monkeypatch):
-    """Caracterização (ressalva do qa.md): no volume `resultados`, o modelo de ontem continua no painel."""
+def test_c6_rodar_sem_dia_d_apaga_a_previsao_de_uma_rodada_anterior(tmp_path, monkeypatch):
+    """No volume `resultados`, o modelo de ontem não pode continuar no painel."""
     bases = sinteticas.construir_bases()
     codigo, saida = rodar_job_sintetico(tmp_path, monkeypatch, bases, "2022-04-08")
     assert codigo == 0
     codigo, saida = rodar_job_sintetico(tmp_path, monkeypatch, bases, "")
     assert codigo == 0
-    assert list(dp.listar_fontes(saida)) == ["modelo"]  # neste teste a linha de base é uma função vazia
-    assert set(pd.read_parquet(saida / "previsoes_modelo.parquet")["data"]) == {pd.Timestamp("2022-04-08")}
+    assert list(dp.listar_fontes(saida)) == []  # neste teste a linha de base é uma função vazia
 
 
 # ---------------------------------------------------------------- casos extremos: dados reais
@@ -422,7 +414,6 @@ def test_segmento_na_foto_sem_alvo_no_dia_sai_com_real_nulo(prever_rapido):
 
 
 @sem_dados
-@pytest.mark.xfail(strict=True, reason="ACHADO QA PR-07: o painel chama de 'sem preço' as linhas sem consumo real")
 def test_legenda_do_painel_nao_chama_de_sem_preco_linha_que_tem_preco(prever_rapido, tmp_path, monkeypatch):
     s = prever_rapido("2023-05-28")
     s.to_parquet(tmp_path / "previsoes_modelo.parquet", index=False)
@@ -470,11 +461,12 @@ def test_condado_12_sem_estacao_recebe_clima_e_e_previsto(modelo_job, bases_reai
 @sem_dados
 @pytest.mark.parametrize("condados", [[0], list(range(16))], ids=["um-condado", "rodada-inteira"])
 def test_previsao_do_tempo_ausente_nao_derruba_a_previsao(prever_rapido, bases_reais, condados):
-    """Caracterização: sai previsão para todas as linhas, sem aviso (o LightGBM trata o nulo)."""
+    """Sai previsão para todas as linhas (o LightGBM trata o nulo), com aviso."""
     p = bases_reais["previsao"]
     falta = p["county"].isin(condados) & (p["forecast_datetime"].dt.normalize() == D)
     assert falta.any()
-    s = prever_rapido(str(D.date()), {**bases_reais, "previsao": p[~falta]})
+    with pytest.warns(UserWarning, match="sem previsão do tempo"):
+        s = prever_rapido(str(D.date()), {**bases_reais, "previsao": p[~falta]})
     assert len(s) == 3120 and np.isfinite(s["previsto_kwh"]).all()
 
 

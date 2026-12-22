@@ -6,6 +6,7 @@ Saídas do job vão para um diretório temporário (nunca para resultados/).
 import importlib
 import json
 import os
+import shutil
 import re
 import subprocess
 import sys
@@ -154,12 +155,13 @@ def test_job_real_gancho_do_modelo_corte_d_menos_2(job_real):
 
 
 @sem_dados
-def test_painel_com_a_baseline_real_bate_com_o_json(monkeypatch):
+def test_painel_com_a_baseline_real_bate_com_o_json(monkeypatch, tmp_path):
     ref = json.loads((RAIZ / "resultados" / "baseline_metricas.json").read_text())["metricas"]["lag168h"]["geral"][0]
     arq = RAIZ / "resultados" / "previsoes_baseline.parquet"
     if not arq.is_file():
         pytest.skip("resultados/previsoes_baseline.parquet ausente")
-    at = painel(monkeypatch, RAIZ / "resultados")
+    shutil.copy(arq, tmp_path)  # só a linha de base: com o modelo na pasta, o painel abriria nele
+    at = painel(monkeypatch, tmp_path)
     assert not at.exception
     assert metrica(at, "MAE") == f"{ref['mae_kwh']:,.2f}"
     assert metrica(at, "Erro em € (total)") == f"{ref['erro_eur_total']:,.0f}"
