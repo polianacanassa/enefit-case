@@ -1,0 +1,42 @@
+# Verificação — PR-07
+
+Veredito: APROVADO COM RESSALVAS
+
+HEAD verificado: `4bc6059b495fc5089216a70054a29fc0ee1d29cf`. Base: `origin/main` = `bd92b0b37eb56d2470c915d86ce5725a10f38522`.
+Entrada: o diff sem `agentes/registro` (9 arquivos, +107 −25) e o código do repositório. Não li a descrição do PR, as mensagens de commit nem os outros arquivos desta pasta. O texto dos pedidos da responsável à sessão principal veio junto com a minha chamada.
+
+Nenhum achado crítico ou alto. O job gera a previsão do modelo com os dados reais, fora do Docker, sem vazamento. A principal ressalva é o achado 1.
+
+## Achados
+| # | Severidade (crítica/alta/média/baixa) | Checklist | Arquivo:linha | Descrição | Evidência |
+|---|---|---|---|---|---|
+| 1 | média | B (parada com mensagem clara) | `docker-compose.yml:22`, `scripts/job.py:92-94` | Uma falha só do modelo agora impede o painel de subir, mesmo com a linha de base já gravada. Um `DIA_D` bem formado, mas fora do alcance dos dados, sai com traceback, porque `main` só trata `ErroJob`. Isso inclui 2023-06-01, o dia seguinte ao fim do alvo. O README avisa que o painel não sobe se o job falhar, mas não diz quais dias são aceitos. | Rodei `job.main()` com as bases reais tratadas, tratamento e linha de base trocados por substitutos e o LightGBM reduzido a 5 árvores. `2023-06-01`: `ValueError: sem foto do cliente em 2023-05-30`. `2023-06-02` e `2024-01-01`: mesmo erro. `2021-09-01`: `ValueError: sem alvo para treinar até 2021-08-30`. Nos quatro casos `previsoes_baseline.parquet` já existia. `abc` sai com mensagem e código 1. O efeito no painel decorre de `condition: service_completed_successfully`; não subi o compose. |
+| 2 | baixa | A (afirmações) | `README.md:207-209` | O texto ficou desatualizado com este PR: ainda cita `prever(objeto, dia)` e diz que a integração do job com o modelo real não está registrada. | O contrato em `scripts/job.py:9` é `prever(dia, objeto)`, e `tests/modelo/test_job_pacote_real.py` testa o job com o pacote real. |
+| 3 | baixa | A (afirmações) | `README.md:40-44` | A descrição do serviço `job` e o tempo de 48 s valem só sem o modelo. O passo do modelo não é citado ali, e o painel agora espera por ele. | Com `DIA_D=2023-05-30` e os dados já presentes, o job levou 1 min 38 s nesta máquina (4 núcleos), sem outra carga. |
+| 4 | baixa | A (cobertura de teste) | `tests/modelo/test_job_pacote_real.py:20-31` | O teste troca `dados.pipeline` por uma cópia escrita à mão dos nomes de arquivo e de colunas. Se o pipeline mudar um nome, este teste continua passando. Nenhum teste da suíte roda job, pipeline real e modelo real juntos: o de `tests/funcionais/test_pr06_funcional.py` usa pipeline real com modelo falso. | Leitura dos dois testes. A cadeia completa funciona hoje: rodei à mão (ver abaixo). |
+| 5 | baixa | B (dependências) | `requirements.txt` (não alterado) | O `pip-audit` aponta CVE-2026-92786 em `lightgbm` 4.7.0 e CVE-2026-137940 em `pillow` 13.0.0 (transitiva). Nenhuma versão corrigida é indicada para o `lightgbm`. O PR não introduz as dependências, mas é ele que faz o job carregar o `lightgbm`. | A falha do `lightgbm` exige um arquivo de modelo malicioso e previsão SHAP. Busca por `pred_contrib`, `model_file`, `load_model` e `model_str` em `src/`, `app/` e `scripts/`: nenhuma ocorrência. |
+
+## O que rodei
+
+- **Suíte completa:** 702 passaram, 8 xfail, nenhuma falha. Levou 18 min 39 s porque rodei o job real ao mesmo tempo em parte dela. O diff não acrescenta nenhum xfail.
+- **Job real** (`scripts/job.py`, `DIA_D=2023-05-30`, saída fora do repositório): código 0, com `previsoes_baseline.parquet` e `previsoes_modelo.parquet`. O arquivo do modelo tem 3.120 linhas, só de 30/05/2023, sem chave repetida, e passa em `validar_formato`. O treino foi até 28/05/2023 (D-2).
+- **Vazamento temporal:** alterei o alvo a partir de D-1, o cliente depois de D-2, o histórico depois do corte, as rodadas de previsão a partir de D e todos os preços; depois treinei e previ de novo. Diferença máxima em `previsto_kwh`: 0,0.
+- **Cálculos:** `erro_eur` = \|erro em kWh\| × €/MWh ÷ 1000 confere em todas as linhas, e `real_kwh` é igual ao da linha de base. Nesse único dia o MAE é 72,42 kWh no modelo e 91,91 na linha de base. É checagem de sanidade, não avaliação.
+- **Mutações numa cópia fora do repositório:** passar a pasta bruta, trocar a ordem dos argumentos de `prever`, tirar os exports de `modelo`, usar corte D-1, tirar `libgomp1` e voltar o `depends_on` à forma de lista. As seis fazem pelo menos um teste falhar.
+- **libgomp:** `ldd` em `lib_lightgbm.so` mostra dependência de `libgomp.so.1`, e o pacote Python não a traz. A afirmação do `Dockerfile:5` procede.
+- **Compose:** `docker compose config` aceita o arquivo e mostra a condição, a porta só em `127.0.0.1` e `resultados` somente leitura no painel.
+- **Segurança:** `bandit` em `src/`, `scripts/` e `app/` dá 8 avisos baixos, nenhum médio ou alto. Não há segredo no diff. `data/` e `.env` seguem ignorados. A imagem continua com `USER app`.
+
+## Itens do checklist não aplicáveis
+
+- Divisão de treino e validação, junções e tratamentos: o diff não os altera.
+- SQL e usuário somente leitura: nenhuma parte do código conecta a um banco.
+- Caminhos vindos de entrada do usuário: `DIA_D` não entra em nenhum caminho de arquivo.
+- GitHub Actions e `.claude/agents/`: não há workflows, e o PR não mexe nos agentes.
+- Hipóteses: nenhuma citada na tarefa.
+
+## O que não consegui verificar e por quê
+
+- **O modelo dentro do container.** Não construí a imagem nem subi o compose (a revisão é estática). A instalação de `libgomp1` na `python:3.12-slim`, o import do `lightgbm` ali e a espera do painel pelo job seguem sem teste real. O próprio README diz que esse caminho não foi testado do zero.
+- **Python 3.12.** Os testes rodaram em Python 3.13; a imagem usa 3.12.
+- **Memória no Codespace.** Não medi o pico do treino nem o comparei com o limite da máquina.
